@@ -73,6 +73,9 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
 - [x] **Disable/enable only. Never delete entries.** The `StartupBackend` trait has no delete method; ids are validated so they cannot name a path outside the startup folder; every change (and refusal) is audited
 - [x] CLI: `tidy startup list [--json]`, `tidy startup disable <id>`, `tidy startup enable <id>`
 
+- [x] Confirmation: `startup disable|enable` are previews unless `--yes` is given, and ask for a typed `yes` in a terminal. Every change is saved in the change journal; `tidy history` lists changes and `tidy undo <id> [--yes]` reverses one only if the entry is still exactly as Tidy left it
+- [x] Opt-in registry cleanup (Windows, current user only): `tidy registry list|clean`. Only direct children of HKCU `Uninstall` / `App Paths` whose target is gone; HKLM and Run entries stay report-only. A verified backup (`.json` for undo plus a double-clickable `.reg`) is written and the change journaled *before* any key is deleted; if that fails nothing is removed. Preview by default, `--yes` plus typed confirmation to act. `tidy undo` recreates a key only if it does not exist now (never overwrites a key that came back), verifies the restored key matches the backup, and audits each step. Real-registry code is tested only under a throwaway HKCU key (`--ignored`)
+
 ## Phase 6: Tauri GUI
 - [ ] Scaffold Tauri 2 + Svelte + TS app wrapping `tidy-core`
 - [ ] IPC: commands for scan/plan/clean; events for streaming progress and cancellation

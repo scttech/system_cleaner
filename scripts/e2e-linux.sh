@@ -79,12 +79,30 @@ find "$HOME/.local/share/Trash/files" -name 'video-copy*' | grep -q . || fail "d
 mkdir -p "$HOME/.config/autostart"
 printf '[Desktop Entry]\nType=Application\nName=Demo\nExec=/bin/true\n' > "$HOME/.config/autostart/demo.desktop"
 "$TIDY" startup list | grep -q "autostart:demo.desktop" || fail "startup entry not listed"
-"$TIDY" startup disable autostart:demo.desktop > /dev/null
+"$TIDY" startup disable autostart:demo.desktop > "$WORK/dry-disable.txt"
+grep -q "DRY RUN" "$WORK/dry-disable.txt" || fail "startup disable without --yes was not a dry run"
+grep -q "Hidden=true" "$HOME/.config/autostart/demo.desktop" && fail "dry run changed the entry"
+"$TIDY" startup disable autostart:demo.desktop --yes > /dev/null
 grep -q "Hidden=true" "$HOME/.config/autostart/demo.desktop" || fail "entry not disabled"
 exists "$HOME/.config/autostart/demo.desktop"   # disabled, never deleted
-"$TIDY" startup enable autostart:demo.desktop > /dev/null
+# undo from the journal puts it back, and refuses if something changed it meanwhile
+CHANGE="$("$TIDY" history | grep "can undo" | head -1 | cut -d' ' -f1)"
+[ -n "$CHANGE" ] || fail "no change recorded in history"
+"$TIDY" undo "$CHANGE" > "$WORK/undo-dry.txt"
+grep -q "DRY RUN" "$WORK/undo-dry.txt" || fail "undo without --yes was not a dry run"
+grep -q "Hidden=true" "$HOME/.config/autostart/demo.desktop" || fail "undo dry run changed the entry"
+"$TIDY" undo "$CHANGE" --yes > /dev/null
+grep -q "Hidden=false" "$HOME/.config/autostart/demo.desktop" || fail "undo did not re-enable the entry"
+if "$TIDY" undo "$CHANGE" --yes 2>/dev/null; then fail "undo ran twice"; fi
+# changed in the meantime: disable, someone re-enables by hand, undo must leave it alone
+"$TIDY" startup disable autostart:demo.desktop --yes > /dev/null
+CHANGE2="$("$TIDY" history | grep "can undo" | head -1 | cut -d' ' -f1)"
+sed -i 's/Hidden=true/Hidden=false/' "$HOME/.config/autostart/demo.desktop"
+if "$TIDY" undo "$CHANGE2" --yes 2>/dev/null; then fail "undo overrode a later change"; fi
+"$TIDY" startup disable autostart:demo.desktop --yes > /dev/null
+"$TIDY" startup enable autostart:demo.desktop --yes > /dev/null
 grep -q "Hidden=false" "$HOME/.config/autostart/demo.desktop" || fail "entry not re-enabled"
-if "$TIDY" startup disable "autostart:../../Documents/thesis.txt" 2>/dev/null; then fail "path-escaping id accepted"; fi
+if "$TIDY" startup disable "autostart:../../Documents/thesis.txt" --yes 2>/dev/null; then fail "path-escaping id accepted"; fi
 exists "$HOME/Documents/thesis.txt"
 
 echo "E2E OK: real clean removed only what it should; protected, new, Review and unique files were left alone."

@@ -1,4 +1,5 @@
 mod age;
+mod changes_cmd;
 mod dupes_cmd;
 mod render;
 
@@ -121,6 +122,23 @@ enum Command {
     /// re-enabled, never deleted.
     #[command(subcommand)]
     Startup(StartupCmd),
+    /// Opt-in cleanup of stale registry entries (current user only), with backup and undo.
+    #[command(subcommand)]
+    Registry(RegistryCmd),
+    /// List changes that can be undone.
+    History {
+        /// Print as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Reverse a change from `tidy history`. Without --yes this is a preview.
+    Undo {
+        /// The change id.
+        id: String,
+        /// Actually undo it.
+        #[arg(long)]
+        yes: bool,
+    },
     /// Read-only facts about memory use and stale registry entries. Changes nothing.
     Insights {
         /// Print the full result as JSON.
@@ -129,6 +147,21 @@ enum Command {
     },
     /// List the cleanup targets, their ids, risk levels and default minimum ages.
     Targets,
+}
+
+#[derive(Subcommand)]
+enum RegistryCmd {
+    /// Show stale entries that could be cleaned. Read-only.
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Remove them, after backing them up. Without --yes this is a preview.
+    Clean {
+        /// Actually remove the entries (asks for confirmation in a terminal).
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -143,11 +176,17 @@ enum StartupCmd {
     Disable {
         /// The entry id shown by `tidy startup list`.
         id: String,
+        /// Actually make the change. Without this, only show what would happen.
+        #[arg(long)]
+        yes: bool,
     },
     /// Let a disabled entry start at login again.
     Enable {
         /// The entry id shown by `tidy startup list`.
         id: String,
+        /// Actually make the change. Without this, only show what would happen.
+        #[arg(long)]
+        yes: bool,
     },
 }
 
@@ -156,7 +195,7 @@ fn cmd_startup(cmd: StartupCmd) -> Result<ExitCode> {
     let Some(backend) = startup::backend() else {
         bail!("startup entries are not supported on this system");
     };
-    let (id, enabled) = match cmd {
+    let (id, enabled, yes) = match cmd {
         StartupCmd::List { json } => {
             let entries = backend.list()?;
             if json {
@@ -166,18 +205,35 @@ fn cmd_startup(cmd: StartupCmd) -> Result<ExitCode> {
             }
             return Ok(ExitCode::SUCCESS);
         }
-        StartupCmd::Disable { id } => (id, false),
-        StartupCmd::Enable { id } => (id, true),
+        StartupCmd::Disable { id, yes } => (id, false, yes),
+        StartupCmd::Enable { id, yes } => (id, true, yes),
     };
+    let Some(entry) = backend.list()?.into_iter().find(|e| e.id == id) else {
+        eprintln!("no startup entry with id '{id}'");
+        return Ok(ExitCode::FAILURE);
+    };
+    let verb = if enabled { "enable" } else { "disable" };
+    if !yes {
+        println!(
+            "DRY RUN: nothing was changed. This would {verb} '{}' ({}). Re-run with --yes. It can be undone with `tidy undo`.",
+            entry.name, entry.command
+        );
+        return Ok(ExitCode::SUCCESS);
+    }
+    if !changes_cmd::confirm(&format!("This will {verb} '{}'.", entry.name))? {
+        println!("Cancelled. Nothing was changed.");
+        return Ok(ExitCode::SUCCESS);
+    }
     let audit = AuditLog::open_default().context("could not locate the audit log")?;
-    match startup::apply(backend.as_ref(), &audit, &id, enabled) {
+    let journal = tidy_core::journal::Journal::open_default()?;
+    match startup::apply(backend.as_ref(), &audit, &journal, &id, enabled) {
         Ok(()) => {
             let (done, undo) = if enabled {
                 ("enabled", "disable")
             } else {
                 ("disabled", "enable")
             };
-            println!("{id} is now {done}. Undo with: tidy startup {undo} {id}");
+            println!("{id} is now {done}. Undo with `tidy startup {undo} {id} --yes`, or see `tidy history`.");
             Ok(ExitCode::SUCCESS)
         }
         Err(ApplyError::Startup(
@@ -264,6 +320,12 @@ fn main() -> Result<ExitCode> {
             no_in_use_check,
         } => dupes_cmd::cmd_dupes_clean(&plan, yes, no_in_use_check, DISCLAIMER),
         Command::Startup(cmd) => cmd_startup(cmd),
+        Command::Registry(RegistryCmd::List { json }) => changes_cmd::cmd_registry_list(json),
+        Command::Registry(RegistryCmd::Clean { yes }) => {
+            changes_cmd::cmd_registry_clean(yes, DISCLAIMER)
+        }
+        Command::History { json } => changes_cmd::cmd_history(json),
+        Command::Undo { id, yes } => changes_cmd::cmd_undo(&id, yes),
         Command::Insights { json } => {
             let memory = tidy_core::insights::memory::report();
             let registry = tidy_core::insights::registry::report();

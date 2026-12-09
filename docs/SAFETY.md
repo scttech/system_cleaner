@@ -16,8 +16,10 @@ This document defines Tidy's safety model and the legal notice shown to users.
 10. **Skip, don't force.** In-use or locked files are skipped and reported.
 13. **Dry-run is the default.** `tidy clean` changes nothing unless `--yes` is given.
 14. **Say what it costs.** Categories that are slow to rebuild (developer caches, IDE indexes, downloaded browsers) show their rebuild cost and are never pre-selected.
-15. **Report, don't "fix", what is not ours.** Tidy only reads the registry and process list (`insights`); it never modifies them. The same goes for shortcuts: broken ones are listed, never deleted.
-17. **Startup entries are switched, never removed.** The only registry write Tidy makes is the per-user `StartupApproved` flag for an entry (what Task Manager does). Machine-wide entries are read-only, ids cannot name paths outside the startup folders, and every change is audited and reversible.
+15. **Report, don't "fix", what is not ours.** By default Tidy only reads the registry and process list (`insights`). The registry is changed only by the opt-in `tidy registry clean` (rule 18) and the startup toggle (rule 17); processes are never touched. The same goes for shortcuts: broken ones are listed, never deleted.
+17. **Startup entries are switched, never removed.** Disabling writes only the per-user `StartupApproved` flag for an entry (what Task Manager does). Machine-wide entries are read-only, ids cannot name paths outside the startup folders, and every change is audited and reversible.
+18. **Registry cleanup is opt-in, narrow, backed up and undoable.** Only with `tidy registry clean --yes` (and a typed confirmation in a terminal). Only a single entry directly under the current user's `Uninstall` or `App Paths` key, and only if its target no longer exists; never HKLM, Run keys or anything else. The key is backed up (`.json` and a `.reg` file) and the change journaled before it is deleted; if the backup fails nothing is removed. `tidy undo` restores a key only if it does not exist now, so it never overwrites something that has changed since.
+19. **Undo is conservative.** `tidy undo` acts only if the item is still exactly as Tidy left it; otherwise it reports the difference and leaves it alone.
 16. **Duplicates: you choose, and one copy always stays.** Tidy never picks duplicates to remove on its own. Before a copy goes to the Trash (never permanent deletion) the executor re-checks that a kept copy still exists with identical content and that the copy is still identical to it; hard links, changed files and files outside the searched folders are left alone.
 11. **Audit log** of every action, viewable by the user.
 12. **User-level only.** No admin/root operations in v1.
@@ -55,4 +57,4 @@ This document defines Tidy's safety model and the legal notice shown to users.
 > Provided "AS IS" with no warranty or guarantee. Use at your own risk. Review all changes before cleaning and keep backups of important data.
 
 ## Reporting a problem
-Add a `SECURITY.md` / issue template before public release: how to report bugs and how to report a safety-related issue (e.g. unintended deletion).
+Add a `SECURITY.md` / issue template before public release: how to report bugs and how to report a safety-related issue (e.g. unintended deletion).

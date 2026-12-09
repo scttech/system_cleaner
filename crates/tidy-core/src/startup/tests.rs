@@ -6,6 +6,7 @@ use super::autostart::{with_enabled, AutostartBackend};
 use super::launchd::LaunchAgentBackend;
 use super::*;
 use crate::audit::AuditLog;
+use crate::journal::Journal;
 
 const APP: &str = "[Desktop Entry]\nType=Application\nName=My App\nExec=/usr/bin/myapp --flag\n# keep me\n\n[Desktop Action x]\nName=Other\n";
 
@@ -19,6 +20,7 @@ struct Fx {
     user: std::path::PathBuf,
     sys: std::path::PathBuf,
     audit: AuditLog,
+    journal: Journal,
 }
 
 fn fx() -> Fx {
@@ -28,11 +30,13 @@ fn fx() -> Fx {
     fs::create_dir_all(&user).unwrap();
     fs::create_dir_all(&sys).unwrap();
     let audit = AuditLog::open(d.path().join("audit.jsonl")).unwrap();
+    let journal = Journal::open(d.path().join("changes"));
     Fx {
         _d: d,
         user,
         sys,
         audit,
+        journal,
     }
 }
 
@@ -259,7 +263,7 @@ fn fake(fail: bool) -> Fake {
 fn apply_changes_and_audits() {
     let f = fx();
     let b = fake(false);
-    apply(&b, &f.audit, "u", false).unwrap();
+    apply(&b, &f.audit, &f.journal, "u", false).unwrap();
     assert_eq!(*b.calls.borrow(), [("u".to_string(), false)]);
     let log = f.audit.read_all().unwrap();
     assert_eq!(log.len(), 1);
@@ -275,11 +279,11 @@ fn apply_refuses_read_only_and_unknown_entries_and_records_it() {
     let f = fx();
     let b = fake(false);
     assert!(matches!(
-        apply(&b, &f.audit, "m", false),
+        apply(&b, &f.audit, &f.journal, "m", false),
         Err(ApplyError::Startup(StartupError::ReadOnly(_)))
     ));
     assert!(matches!(
-        apply(&b, &f.audit, "zzz", true),
+        apply(&b, &f.audit, &f.journal, "zzz", true),
         Err(ApplyError::Startup(StartupError::NotFound(_)))
     ));
     assert!(b.calls.borrow().is_empty());
@@ -291,7 +295,7 @@ fn apply_refuses_read_only_and_unknown_entries_and_records_it() {
 fn apply_is_a_no_op_when_already_in_the_requested_state() {
     let f = fx();
     let b = fake(false);
-    apply(&b, &f.audit, "off", false).unwrap();
+    apply(&b, &f.audit, &f.journal, "off", false).unwrap();
     assert!(b.calls.borrow().is_empty());
     assert!(!f.audit.path().exists());
 }
@@ -300,7 +304,7 @@ fn apply_is_a_no_op_when_already_in_the_requested_state() {
 fn apply_records_backend_failures() {
     let f = fx();
     let b = fake(true);
-    assert!(apply(&b, &f.audit, "u", false).is_err());
+    assert!(apply(&b, &f.audit, &f.journal, "u", false).is_err());
     let log = f.audit.read_all().unwrap();
     assert_eq!(log[0].outcome, AuditOutcome::Error);
     assert!(log[0].error.as_deref().unwrap().contains("boom"));
@@ -315,7 +319,7 @@ fn an_unwritable_audit_log_is_an_error_and_a_refusal_changes_nothing() {
     let b = fake(false);
     // A refusal never reaches the backend, and the audit failure is still surfaced.
     assert!(matches!(
-        apply(&b, &bad, "m", false),
+        apply(&b, &bad, &Journal::open(d.path().join("j")), "m", false),
         Err(ApplyError::Audit(_))
     ));
     assert!(b.calls.borrow().is_empty());
@@ -382,4 +386,70 @@ fn windows_registry_round_trip_under_a_scratch_key() {
         .open_subkey_with_flags(&base, KEY_ALL_ACCESS)
         .map(|_| hkcu.delete_subkey_all(&base));
     result.unwrap();
+}
+
+#[test]
+fn apply_saves_a_journal_entry_and_undo_reverses_it() {
+    let f = fx();
+    write(&f.user.join("a.desktop"), APP);
+    let b = backend(&f);
+    apply(&b, &f.audit, &f.journal, "autostart:a.desktop", false).unwrap();
+    let changes = f.journal.list().unwrap();
+    assert_eq!(changes.len(), 1);
+    let c = &changes[0];
+    assert!(c.description.contains("Disabled"));
+
+    let (_, to) = undo(&b, &f.audit, &f.journal, c, true).unwrap();
+    assert!(to);
+    assert!(!b.list().unwrap()[0].enabled, "dry run changes nothing");
+    undo(&b, &f.audit, &f.journal, c, false).unwrap();
+    assert!(b.list().unwrap()[0].enabled);
+    let c = f.journal.get(&c.id).unwrap();
+    assert!(c.undone_at.is_some());
+    assert!(matches!(
+        undo(&b, &f.audit, &f.journal, &c, false),
+        Err(UndoError::AlreadyUndone)
+    ));
+}
+
+#[test]
+fn undo_leaves_an_entry_alone_if_it_changed_in_the_meantime() {
+    let f = fx();
+    write(&f.user.join("a.desktop"), APP);
+    let b = backend(&f);
+    apply(&b, &f.audit, &f.journal, "autostart:a.desktop", false).unwrap();
+    let c = f.journal.list().unwrap().remove(0);
+    // Something else turns it back on.
+    b.set_enabled("autostart:a.desktop", true).unwrap();
+    assert!(matches!(
+        undo(&b, &f.audit, &f.journal, &c, false),
+        Err(UndoError::Conflict(_))
+    ));
+    // Or removes it altogether.
+    fs::remove_file(f.user.join("a.desktop")).unwrap();
+    assert!(matches!(
+        undo(&b, &f.audit, &f.journal, &c, false),
+        Err(UndoError::Conflict(_))
+    ));
+    assert!(f.journal.get(&c.id).unwrap().undone_at.is_none());
+}
+
+#[test]
+fn undo_rejects_other_kinds_of_change() {
+    let f = fx();
+    let reg = Change {
+        version: 1,
+        id: "x".into(),
+        ts: String::new(),
+        description: String::new(),
+        kind: ChangeKind::Registry {
+            backup: std::path::PathBuf::from("b").into(),
+            keys: vec![],
+        },
+        undone_at: None,
+    };
+    assert!(matches!(
+        undo(&fake(false), &f.audit, &f.journal, &reg, false),
+        Err(UndoError::WrongKind)
+    ));
 }

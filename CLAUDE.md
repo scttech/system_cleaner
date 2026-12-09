@@ -9,7 +9,7 @@ Cross-platform (Windows, macOS, Linux) system cleanup utility. Rust core (`tidy-
 - **Safety first.** Never write code that deletes or modifies user files without going through `safety::authorize` and the `AuthorizedPath` type. Do not add bypasses, "force" flags, or shortcuts.
 - **Never run destructive code against real user directories**, including this machine's home, temp, or cache folders. Tests use temp-dir fixtures only (`tempfile` crate). Scans (read-only) against real paths are fine; clean/delete runs are not, unless the user explicitly asks.
 - `tidy-core` must not depend on Tauri or any UI crate.
-- No registry cleaning, no RAM "optimizers", no auto-uninstall, no deleting startup entries (disable/enable only). Read-only reports about the registry and processes (`insights`) are allowed; never write to the registry or stop a process. The single exception is the startup manager's per-user `StartupApproved` toggle (HKCU), the same flag Task Manager uses; it never writes `Run` values or deletes anything.
+- No RAM "optimizers", no auto-uninstall, no deleting startup entries (disable/enable only). Read-only reports about the registry and processes (`insights`) are allowed; never stop a process. Registry writes exist in exactly two places: the startup manager's per-user `StartupApproved` toggle, and the opt-in `tidy registry clean` (current user's `Uninstall`/`App Paths` children only, backed up first, undoable). Both go through the `regclean`/startup safety paths. Never write to the registry anywhere else, and never against this machine's real registry in tests (throwaway scratch keys only).
 - User-level only. No elevation in v1.
 - No telemetry. No network calls besides the optional update check.
 

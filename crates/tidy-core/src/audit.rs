@@ -30,6 +30,10 @@ pub enum AuditAction {
     Trash,
     Disable,
     Enable,
+    /// A registry key was removed (after being backed up).
+    RegistryDelete,
+    /// A registry key was restored from its backup.
+    RegistryRestore,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

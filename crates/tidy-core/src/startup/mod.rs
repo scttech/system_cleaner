@@ -18,6 +18,7 @@ mod windows;
 use serde::{Deserialize, Serialize};
 
 use crate::audit::{AuditAction, AuditError, AuditLog, AuditOutcome, AuditRecord};
+use crate::journal::{Change, ChangeKind, Journal, JournalError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -106,6 +107,9 @@ pub enum ApplyError {
     /// The change was made but could not be recorded, or could not be recorded beforehand.
     #[error(transparent)]
     Audit(#[from] AuditError),
+    /// The change was made but could not be saved for undo.
+    #[error("the change was made, but it could not be saved for undo: {0}")]
+    Journal(#[from] JournalError),
 }
 
 /// Changes one entry and records it in the audit log. A change that is refused or fails is
@@ -114,6 +118,7 @@ pub enum ApplyError {
 pub fn apply(
     backend: &dyn StartupBackend,
     audit: &AuditLog,
+    journal: &Journal,
     id: &str,
     enabled: bool,
 ) -> Result<(), ApplyError> {
@@ -145,6 +150,19 @@ pub fn apply(
     match backend.set_enabled(id, enabled) {
         Ok(()) => {
             audit.append(&record(AuditOutcome::Done, None))?;
+            journal.record(
+                &journal.new_id(),
+                format!(
+                    "{} startup entry '{}'",
+                    if enabled { "Enabled" } else { "Disabled" },
+                    entry.name
+                ),
+                ChangeKind::Startup {
+                    entry_id: id.to_string(),
+                    was_enabled: entry.enabled,
+                    now_enabled: enabled,
+                },
+            )?;
             Ok(())
         }
         Err(e) => {
@@ -152,6 +170,95 @@ pub fn apply(
             Err(e.into())
         }
     }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum UndoError {
+    #[error("that change has already been undone")]
+    AlreadyUndone,
+    #[error("that change is not a startup change")]
+    WrongKind,
+    /// The entry is no longer in the state Tidy left it in, so it is left as it is now.
+    #[error("not undone: {0}")]
+    Conflict(String),
+    #[error(transparent)]
+    Startup(#[from] StartupError),
+    #[error(transparent)]
+    Audit(#[from] AuditError),
+    #[error(transparent)]
+    Journal(#[from] JournalError),
+}
+
+/// Puts a startup entry back as it was before `change`. Only if the entry is still exactly
+/// as Tidy left it: if anything (the user, an installer) has changed it since, nothing is
+/// done. Returns the entry id and the state it is (or, for a dry run, would be) set to.
+pub fn undo(
+    backend: &dyn StartupBackend,
+    audit: &AuditLog,
+    journal: &Journal,
+    change: &Change,
+    dry_run: bool,
+) -> Result<(String, bool), UndoError> {
+    if change.undone_at.is_some() {
+        return Err(UndoError::AlreadyUndone);
+    }
+    let ChangeKind::Startup {
+        entry_id,
+        was_enabled,
+        now_enabled,
+    } = &change.kind
+    else {
+        return Err(UndoError::WrongKind);
+    };
+    let entries = backend.list()?;
+    let Some(entry) = entries.iter().find(|e| &e.id == entry_id) else {
+        return Err(UndoError::Conflict(format!(
+            "'{entry_id}' no longer exists"
+        )));
+    };
+    if !entry.can_toggle {
+        return Err(UndoError::Conflict(format!(
+            "'{entry_id}' can no longer be changed by Tidy"
+        )));
+    }
+    if entry.enabled != *now_enabled {
+        return Err(UndoError::Conflict(format!(
+            "'{entry_id}' has been changed since (it is now {}), so it was left alone",
+            if entry.enabled { "enabled" } else { "disabled" }
+        )));
+    }
+    if !dry_run {
+        let action = if *was_enabled {
+            AuditAction::Enable
+        } else {
+            AuditAction::Disable
+        };
+        let rec = AuditRecord::new(
+            action,
+            std::path::Path::new(entry_id),
+            0,
+            None,
+            AuditOutcome::Done,
+        );
+        match backend.set_enabled(entry_id, *was_enabled) {
+            Ok(()) => audit.append(&rec.with_error("undo"))?,
+            Err(e) => {
+                audit.append(
+                    &AuditRecord::new(
+                        action,
+                        std::path::Path::new(entry_id),
+                        0,
+                        None,
+                        AuditOutcome::Error,
+                    )
+                    .with_error(e.to_string()),
+                )?;
+                return Err(e.into());
+            }
+        }
+        journal.mark_undone(&change.id)?;
+    }
+    Ok((entry_id.clone(), *was_enabled))
 }
 
 #[cfg(test)]
