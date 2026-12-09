@@ -1,0 +1,32 @@
+<script lang="ts">
+  import { app, acceptDisclaimer, fail } from "./store.svelte";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
+  let agreed = $state(false);
+  let d = $derived(app.disclaimer);
+  async function accept() {
+    try {
+      await acceptDisclaimer();
+    } catch (e) {
+      fail(e);
+    }
+  }
+</script>
+
+{#if d}
+  <div class="gate">
+    <h1>Welcome to Tidy</h1>
+    <section class="card" aria-labelledby="dc-title">
+      <h2 id="dc-title" style="margin-top:0">{d.title}</h2>
+      {#each d.paragraphs as p}<p>{p}</p>{/each}
+      <label class="row" style="margin-top:1rem; align-items:flex-start">
+        <input type="checkbox" bind:checked={agreed} />
+        <span>{d.checkbox}</span>
+      </label>
+      <div class="row" style="margin-top:1rem">
+        <button class="btn primary" disabled={!agreed} onclick={accept}>Continue</button>
+        <button class="btn" onclick={() => getCurrentWindow().close()}>Quit</button>
+      </div>
+    </section>
+    {#if app.error}<p class="error" role="alert">{app.error}</p>{/if}
+  </div>
+{/if}

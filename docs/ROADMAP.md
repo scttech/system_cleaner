@@ -77,19 +77,21 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
 - [x] Opt-in registry cleanup (Windows, current user only): `tidy registry list|clean`. Only direct children of HKCU `Uninstall` / `App Paths` whose target is gone; HKLM and Run entries stay report-only. A verified backup (`.json` for undo plus a double-clickable `.reg`) is written and the change journaled *before* any key is deleted; if that fails nothing is removed. Preview by default, `--yes` plus typed confirmation to act. `tidy undo` recreates a key only if it does not exist now (never overwrites a key that came back), verifies the restored key matches the backup, and audits each step. Real-registry code is tested only under a throwaway HKCU key (`--ignored`)
 
 ## Phase 6: Tauri GUI
-- [ ] Scaffold Tauri 2 + Svelte + TS app wrapping `tidy-core`
-- [ ] IPC: commands for scan/plan/clean; events for streaming progress and cancellation
-- [ ] Screens
-  - [ ] **First-run disclaimer** (accept to proceed; stored locally; see SAFETY.md)
-  - [ ] Dashboard: one big Scan button, category cards with real sizes
-  - [ ] Review: expandable categories, per-item checkboxes, risk badges
-  - [ ] Clean: progress, cancel, result summary (freed space, skipped items)
-  - [ ] Duplicates: grouped view, preview, safe-selection helpers
-  - [ ] Startup: list, toggle, plain-English descriptions
-  - [ ] Settings: exclusions, age thresholds, theme, log location
-  - [ ] About: version, license, disclaimer text
-- [ ] Accessibility pass (keyboard nav, contrast, screen reader labels)
-- [ ] Dark/light theme following OS
+- [x] Scaffold Tauri 2 + Svelte 5 + TS app wrapping `tidy-core` (`app/`; the Rust adapter in `app/src-tauri` is deliberately outside the main Cargo workspace and has its own CI job)
+- [x] IPC: commands for scan/plan/clean, duplicates, startup, history/undo, insights, settings; `progress` and `finished` events; `cancel(op_id)`. The UI never sends paths back: it refers to scan and duplicate results by index, so every plan consists only of paths the core found and still goes through `safety::authorize`
+- [x] Screens
+  - [x] **First-run disclaimer** (checkbox gate, Continue/Quit; acceptance stored in `settings.json` and re-asked when `DISCLAIMER_VERSION` changes; the text lives in `tidy-core`)
+  - [x] Dashboard: one big Scan button, category cards with real sizes, rebuild cost and warnings, optional read-only insights
+  - [x] Review: expandable categories, tri-state category checkboxes, per-item checkboxes (largest first, paged), risk badges, confirmation dialog with Preview only / Clean now
+  - [x] Clean: progress, cancel, result summary (freed space, items left alone and why)
+  - [x] Duplicates: folder picker, grouped view, oldest/newest/shortest suggestions (decided by the core), last copy of a group locked, confirmation. Not done: file content preview (paths, sizes and dates only)
+  - [x] Startup: list and on/off switches with confirmation, undo via History. Plain-English explanation is generic; there are no per-program descriptions (no reliable source)
+  - [x] History: reversible changes, preview then undo (refused if changed since)
+  - [x] Settings: theme, in-use detection, Advanced categories, minimum ages (global and per category), excluded folders, where the audit log, undo journal and settings live (shown, not openable)
+  - [x] About: version, license, disclaimer text
+  - [ ] Not done: a GUI for `tidy registry clean` (CLI only for now, deliberately, as the riskiest operation)
+- [x] Accessibility pass: landmarks and skip link, labelled controls and `role="switch"` toggles, native `<dialog>` modals (focus trap, Escape, safe button first), live regions for progress and results, visible focus rings, `prefers-reduced-motion` and forced-colors support, all text colors checked for WCAG AA contrast (4.5:1) in both themes (this found and fixed a failing dark-theme danger button). Not done: testing with a real screen reader
+- [x] Dark/light theme following the OS, with a manual override in Settings
 
 ## Phase 7: Polish and packaging
 - [ ] App icon, branding, onboarding copy written for non-technical users
@@ -113,7 +115,7 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
 - Docs updated (README/ARCHITECTURE/SAFETY if behavior changed)
 
 ## Explicit non-goals
-- Registry "cleaning" (no real benefit, real risk). Read-only reporting is allowed (see `insights`); modifying is not
+- Registry "cleaning" as an optimization (no real benefit, real risk). Reporting is the default; the only cleanup is the opt-in, narrow, backed-up and undoable `tidy registry clean` (see SAFETY.md rule 18)
 - RAM "optimizers" / stopping processes. Read-only memory reporting is allowed; acting on it is not
 - Automatic uninstalling of apps
 - Fear-based "issues found" counts

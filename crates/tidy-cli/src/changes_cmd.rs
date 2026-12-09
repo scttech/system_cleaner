@@ -6,8 +6,8 @@ use std::process::ExitCode;
 use anyhow::{bail, Context, Result};
 use tidy_core::audit::AuditLog;
 use tidy_core::insights::registry as insight;
-use tidy_core::journal::{Change, ChangeKind, Journal};
-use tidy_core::regclean::{self, Candidate, KeyOutcome, RestoreOutcome};
+use tidy_core::journal::{Change, Journal};
+use tidy_core::regclean::{self, Candidate, KeyOutcome};
 use tidy_core::scan::CancelToken;
 
 #[cfg(windows)]
@@ -172,66 +172,23 @@ pub fn cmd_undo(id: &str, yes: bool) -> Result<ExitCode> {
         println!("Cancelled. Nothing was changed.");
         return Ok(ExitCode::SUCCESS);
     }
-    match &change.kind {
-        ChangeKind::Startup { .. } => {
-            let Some(backend) = tidy_core::startup::backend() else {
-                bail!("startup entries are not supported on this system");
-            };
-            match tidy_core::startup::undo(backend.as_ref(), &audit, &journal, &change, !yes) {
-                Ok((entry, to)) => {
-                    let state = if to { "enabled" } else { "disabled" };
-                    if yes {
-                        println!("{entry} is {state} again.");
-                    } else {
-                        println!(
-                            "DRY RUN: {entry} would be set back to {state}. Re-run with --yes."
-                        );
-                    }
-                    Ok(ExitCode::SUCCESS)
-                }
-                Err(
-                    e @ (tidy_core::startup::UndoError::Conflict(_)
-                    | tidy_core::startup::UndoError::AlreadyUndone),
-                ) => {
-                    eprintln!("{e}");
-                    Ok(ExitCode::FAILURE)
-                }
-                Err(e) => Err(e.into()),
+    match tidy_core::undo::undo_change(&journal, &audit, &change, !yes) {
+        Ok(summary) => {
+            for line in &summary.lines {
+                println!("  {line}");
             }
-        }
-        ChangeKind::Registry { backup, .. } => {
-            let store = store()?;
-            match regclean::undo(store.as_ref(), &journal, &audit, &change, !yes) {
-                Ok(r) => {
-                    for (key, o) in &r.items {
-                        let line = match o {
-                            RestoreOutcome::Restored => "restored".to_string(),
-                            RestoreOutcome::WouldRestore => "would be restored".to_string(),
-                            RestoreOutcome::AlreadyPresent => {
-                                "exists now (changed since), left alone".to_string()
-                            }
-                            RestoreOutcome::Refused(r) => format!("refused: {r}"),
-                            RestoreOutcome::Error(e) => format!("failed: {e}"),
-                        };
-                        println!("  {key}: {line}");
-                    }
-                    if !yes {
-                        println!(
-                            "DRY RUN: nothing was changed. Re-run with --yes. (Backup: {})",
-                            backup.0.display()
-                        );
-                    } else if !r.complete() {
-                        eprintln!("Some entries could not be restored; see above. The backup is kept at {}.", backup.0.display());
-                        return Ok(ExitCode::FAILURE);
-                    }
-                    Ok(ExitCode::SUCCESS)
-                }
-                Err(e @ regclean::RegistryError::AlreadyUndone) => {
-                    eprintln!("{e}");
-                    Ok(ExitCode::FAILURE)
-                }
-                Err(e) => Err(e.into()),
+            if !yes {
+                println!("DRY RUN: nothing was changed. Re-run with --yes.");
+            } else if !summary.complete {
+                eprintln!("Some entries could not be restored; see above. Backups are kept.");
+                return Ok(ExitCode::FAILURE);
             }
+            Ok(ExitCode::SUCCESS)
         }
+        Err(tidy_core::undo::UndoFailure::Refused(m)) => {
+            eprintln!("{m}");
+            Ok(ExitCode::FAILURE)
+        }
+        Err(e) => Err(anyhow::anyhow!("{e}")),
     }
 }

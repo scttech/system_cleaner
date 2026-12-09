@@ -11,10 +11,12 @@ mod platform;
 pub mod regclean;
 pub mod safety;
 pub mod scan;
+pub mod settings;
 pub mod startup;
 pub mod targets;
 #[cfg(test)]
 mod testutil;
+pub mod undo;
 
 /// Crate version, for display in the CLI and GUI.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

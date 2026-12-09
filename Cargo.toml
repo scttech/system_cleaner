@@ -1,6 +1,9 @@
 [workspace]
 resolver = "2"
 members = ["crates/tidy-core", "crates/tidy-cli"]
+# The GUI adapter builds on its own: it needs WebView/GTK libraries and a long Tauri build
+# that core and CLI work should not wait for. See app/src-tauri and the `gui` CI job.
+exclude = ["app/src-tauri"]
 
 [workspace.package]
 version = "0.0.1"

@@ -1,0 +1,17 @@
+<script lang="ts">
+  import { app } from "./store.svelte";
+  let d = $derived(app.disclaimer);
+</script>
+
+<h1>About Tidy</h1>
+<section class="card">
+  <p><strong>Tidy</strong> {app.info?.version} · {app.info?.license} license · {app.info?.os}</p>
+  <p class="muted">A cautious system cleanup utility. It previews before it acts, sends most items to the Trash, keeps an audit log, and never collects or sends any data.</p>
+  <p>{app.info?.short_disclaimer}</p>
+</section>
+{#if d}
+  <section class="card">
+    <h2 style="margin-top:0">{d.title}</h2>
+    {#each d.paragraphs as p}<p class="small">{p}</p>{/each}
+  </section>
+{/if}

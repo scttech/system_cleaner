@@ -106,17 +106,16 @@ trait StartupBackend {
 - Windows: handle long paths, junctions and reparse points, and files locked by other processes.
 - Test with fixtures in temp dirs. **Never run destructive tests against real user directories.**
 
-## Tauri IPC sketch
-Commands (all async, run on a worker pool):
-- `scan_junk() -> ScanId` (progress arrives as events)
-- `get_scan_result(ScanId) -> ScanResult`
-- `clean(plan: CleanPlan) -> CleanReport`
-- `find_dupes(opts) -> DupeId`, `resolve_dupes(selection)`
-- `list_startup()`, `set_startup_enabled(id, bool)`
-- `cancel(OperationId)`
-- `get_disclaimer_status()`, `accept_disclaimer(version)`
+## Tauri IPC
+`app/src-tauri` is a thin adapter (no business logic) and its own Cargo workspace, so core and CLI work never needs the WebView toolchain. State kept in the adapter: the last `ScanResult`, `DupeResult` and `CleanReport`, plus the cancel tokens of running operations.
 
-Events: `progress { op_id, phase, done, total, current_path }`, `finished { op_id }`.
+Request/response commands: `app_info`, `get_disclaimer`, `accept_disclaimer`, `get_settings`, `save_settings` (never overwrites the disclaimer record), `list_targets`, `get_scan`, `plan_summary`, `get_report`, `get_dupes`, `suggest_dupes`, `list_startup`, `set_startup`, `history`, `undo_change`, `get_insights`, `cancel`.
+
+Long operations return an operation id immediately and run on a worker thread: `start_scan`, `start_clean(selection, dry_run)`, `start_find_dupes`, `start_remove_dupes(selection, dry_run)`. Events: `progress { op_id, phase, files_seen, bytes, current_path }` (throttled to about 20/s) and `finished { op_id, ok, cancelled, error }`. The frontend attaches its listeners before starting an operation so a fast one cannot finish unseen.
+
+**The UI never sends paths.** Selections are `{ target_id, indices }` into the stored scan, or `{ group, files }` into the stored duplicate result; out-of-range, repeated and user-excluded items are dropped, and the result still passes through the same executors (`Executor`, `DupeExecutor`) and `safety::authorize` as the CLI. Settings, the disclaimer text and its acceptance record, and undo live in `tidy-core` (`settings`, `undo`) so the CLI and GUI share them.
+
+Frontend (`app/src`, Svelte 5 + TypeScript): `lib/api.ts` is the only file that calls the backend; `lib/store.svelte.ts` holds state and ticks; components only render.
 
 ## Error handling and logging
 - `thiserror` for library errors; `anyhow` only in binaries.

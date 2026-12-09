@@ -2,17 +2,29 @@
 
 A cross-platform (Windows, macOS, Linux) system cleanup utility with a polished, friendly GUI. Built with a Rust core and a Tauri 2 shell.
 
-> **Status:** Planning. See [ROADMAP.md](docs/ROADMAP.md).
+> **Status:** Pre-release. The core, command-line tool and desktop app are working; installers, signing and auto-update (Phase 7) are not done yet. See [ROADMAP.md](docs/ROADMAP.md).
 
 ## Why
 
 Commercial "PC optimizer" suites inflate their findings ("37,742 issues!") to upsell users. Tidy reports real, verifiable numbers ("6.9 GB reclaimable"), never touches anything without review, and is free and open.
 
-## Features (planned)
+## Features
 
 1. **Junk cleanup:** temp files, caches, trash, logs, crash dumps, update leftovers.
 2. **Duplicate finder:** size, then partial hash, then full BLAKE3 hash. The user picks what to remove, and at least one copy is always kept.
 3. **Startup manager:** list and *disable* (never delete) startup entries on each OS.
+4. **Undo and history:** startup changes and registry cleanups are recorded and can be reversed, but only if nothing has changed them since.
+5. **Read-only insights:** memory use, stale registry entries and broken shortcuts, reported honestly rather than "fixed".
+6. **Opt-in registry cleanup (Windows):** a narrow set of the current user's stale entries, backed up first and undoable. CLI only for now.
+
+## Try it
+
+```
+cargo run -p tidy-cli -- scan          # read-only
+cd app && npm install && npm run tauri dev   # the desktop app
+```
+
+The desktop app needs Node.js and Rust (and WebView2 on Windows, preinstalled on Windows 11). Cleaning actions always preview first; see `cargo run -p tidy-cli -- --help` for the command-line tool.
 
 ## Principles
 
@@ -35,12 +47,12 @@ See [SAFETY.md](docs/SAFETY.md) for the full safety model and the "as-is" discla
 | Hashing | `blake3` |
 | Trash | `trash` crate |
 | Dirs | `dirs` crate |
-| Parallel walk | `walkdir` / `ignore` + `rayon` |
+| Parallel walk | `rayon` |
 | CI/CD | GitHub Actions (Windows, macOS, Linux builds) |
 
 See [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Repo layout (target)
+## Repo layout
 
 ```
 tidy/
@@ -48,10 +60,11 @@ tidy/
 ├─ crates/
 │  ├─ tidy-core/             # all logic, fully testable headless
 │  └─ tidy-cli/              # thin CLI over core (dev and testing tool)
-├─ app/                      # Tauri 2 app
+├─ app/                      # Tauri 2 app (own Cargo workspace; own CI job)
 │  ├─ src-tauri/             # Rust side: commands + events wrapping tidy-core
 │  └─ src/                   # Svelte frontend
 ├─ docs/                     # ARCHITECTURE.md, SAFETY.md, ROADMAP.md
+├─ docker/  scripts/         # disposable Linux container for real-clean end-to-end checks
 ├─ LICENSE
 ├─ README.md  CLAUDE.md
 └─ .github/workflows/

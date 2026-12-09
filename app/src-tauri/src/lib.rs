@@ -1,0 +1,503 @@
+//! Tauri adapter for Tidy. Every command is a thin wrapper over `tidy-core`: no scanning,
+//! safety or cleanup logic lives here.
+//!
+//! The UI never sends file paths back. The adapter keeps the last scan and duplicate
+//! results, and the UI refers to items by index, so a plan can only ever contain paths the
+//! core itself found. Every plan still goes through the core executors and `safety::authorize`.
+
+mod ops;
+mod state;
+
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, State};
+use tidy_core::audit::AuditLog;
+use tidy_core::clean::{ExecOptions, Executor, OsDisposer};
+use tidy_core::dupes::{self, DupeExecutor, DupeOptions, DupeResult};
+use tidy_core::insights;
+use tidy_core::journal::Change;
+use tidy_core::plan::{CleanPlan, CleanReport, DeleteMode, PlanItem, ScanResult, PLAN_VERSION};
+use tidy_core::safety::Policy;
+use tidy_core::scan::{scan, ScanOptions};
+use tidy_core::settings::{self, Settings};
+use tidy_core::startup::{self, StartupEntry};
+use tidy_core::targets::{self, Locations};
+use tidy_core::undo::{self, UndoFailure, UndoSummary};
+
+use state::Shared;
+
+type Res<T> = Result<T, String>;
+
+fn err<E: std::fmt::Display>(e: E) -> String {
+    e.to_string()
+}
+
+#[derive(Serialize)]
+struct AppInfo {
+    version: &'static str,
+    license: &'static str,
+    short_disclaimer: &'static str,
+    os: &'static str,
+    audit_log: String,
+    settings_file: String,
+    change_journal: String,
+}
+
+#[tauri::command]
+fn app_info(s: State<'_, Shared>) -> AppInfo {
+    AppInfo {
+        version: env!("CARGO_PKG_VERSION"),
+        license: "MIT",
+        short_disclaimer: settings::DISCLAIMER_SHORT,
+        os: std::env::consts::OS,
+        audit_log: AuditLog::default_path()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default(),
+        settings_file: s.settings.path().display().to_string(),
+        change_journal: s.journal.dir().display().to_string(),
+    }
+}
+
+#[derive(Serialize)]
+struct DisclaimerInfo {
+    version: u32,
+    title: &'static str,
+    paragraphs: &'static [&'static str],
+    checkbox: &'static str,
+    accepted: bool,
+}
+
+#[tauri::command]
+fn get_disclaimer(s: State<'_, Shared>) -> DisclaimerInfo {
+    DisclaimerInfo {
+        version: settings::DISCLAIMER_VERSION,
+        title: settings::DISCLAIMER_TITLE,
+        paragraphs: settings::DISCLAIMER_PARAGRAPHS,
+        checkbox: settings::DISCLAIMER_CHECKBOX,
+        accepted: s.settings.load().disclaimer_accepted(),
+    }
+}
+
+#[tauri::command]
+fn accept_disclaimer(s: State<'_, Shared>) -> Res<()> {
+    let mut cur = s.settings.load();
+    cur.accept_disclaimer();
+    s.settings.save(&cur).map_err(err)
+}
+
+#[tauri::command]
+fn get_settings(s: State<'_, Shared>) -> Settings {
+    s.settings.load()
+}
+
+#[tauri::command]
+fn save_settings(s: State<'_, Shared>, settings: Settings) -> Res<()> {
+    // The disclaimer record is only ever written by `accept_disclaimer`.
+    let mut next = settings;
+    next.disclaimer = s.settings.load().disclaimer;
+    s.settings.save(&next).map_err(err)
+}
+
+#[derive(Serialize)]
+struct TargetInfo {
+    id: String,
+    label: String,
+    risk: tidy_core::plan::Risk,
+    default_age_secs: Option<u64>,
+}
+
+#[tauri::command]
+fn list_targets() -> Res<Vec<TargetInfo>> {
+    let loc = Locations::detect().ok_or("could not locate your user folders")?;
+    Ok(targets::builtin(&loc)
+        .into_iter()
+        .map(|t| TargetInfo {
+            default_age_secs: t.min_age.map(|d| d.as_secs()),
+            id: t.id,
+            label: t.label,
+            risk: t.risk,
+        })
+        .collect())
+}
+
+#[tauri::command]
+fn cancel(s: State<'_, Shared>, op_id: String) {
+    s.cancel(&op_id);
+}
+
+// ---- Scan and clean ----------------------------------------------------------------
+
+#[tauri::command]
+fn start_scan(app: AppHandle, s: State<'_, Shared>) -> Res<String> {
+    let loc = Locations::detect().ok_or("could not locate your user folders")?;
+    let cfg = s.settings.load();
+    let shared = s.inner().clone();
+    Ok(ops::spawn(&app, s.inner(), move |sink, cancel| {
+        let targets = targets::builtin(&loc);
+        let options = ScanOptions {
+            include_advanced: cfg.show_advanced,
+            ages: cfg.age_policy(),
+            detect_in_use: cfg.detect_in_use,
+        };
+        let result =
+            scan(&targets, &Policy::for_current_os(), &options, sink, cancel).map_err(err)?;
+        *shared.scan.lock().unwrap() = Some(result);
+        Ok(())
+    }))
+}
+
+#[tauri::command]
+fn get_scan(s: State<'_, Shared>) -> Option<ScanResult> {
+    s.scan.lock().unwrap().clone()
+}
+
+#[derive(Deserialize)]
+struct CategorySelection {
+    target_id: String,
+    /// Indices into that category's `items`.
+    indices: Vec<usize>,
+}
+
+/// A plan from indices into the stored scan. Anything out of range, repeated, or excluded
+/// in Settings is dropped.
+fn build_plan(s: &Shared, selection: &[CategorySelection]) -> Res<CleanPlan> {
+    let cfg = s.settings.load();
+    let guard = s.scan.lock().unwrap();
+    let scan = guard
+        .as_ref()
+        .ok_or("there is no scan to clean; scan first")?;
+    let mut items = Vec::new();
+    for sel in selection {
+        let Some(cat) = scan
+            .categories
+            .iter()
+            .find(|c| c.target_id == sel.target_id)
+        else {
+            continue;
+        };
+        let mut seen = std::collections::HashSet::new();
+        for &i in &sel.indices {
+            let Some(item) = cat.items.get(i) else {
+                continue;
+            };
+            if !seen.insert(i) || cfg.is_excluded(&item.path) {
+                continue;
+            }
+            items.push(PlanItem {
+                target_id: cat.target_id.clone(),
+                path: item.path.clone(),
+                bytes: item.bytes,
+            });
+        }
+    }
+    Ok(CleanPlan {
+        version: PLAN_VERSION,
+        items,
+    })
+}
+
+#[derive(Serialize)]
+struct PlanSummary {
+    items: usize,
+    bytes: u64,
+    permanent_items: usize,
+    trash_items: usize,
+    /// Cautions for the categories involved, so the confirmation can show them.
+    warnings: Vec<String>,
+}
+
+#[tauri::command]
+fn plan_summary(s: State<'_, Shared>, selection: Vec<CategorySelection>) -> Res<PlanSummary> {
+    let plan = build_plan(&s, &selection)?;
+    let guard = s.scan.lock().unwrap();
+    let scan = guard.as_ref().ok_or("there is no scan")?;
+    let mut sum = PlanSummary {
+        items: plan.items.len(),
+        bytes: plan.total_bytes(),
+        permanent_items: 0,
+        trash_items: 0,
+        warnings: Vec::new(),
+    };
+    for cat in &scan.categories {
+        let n = plan
+            .items
+            .iter()
+            .filter(|i| i.target_id == cat.target_id)
+            .count();
+        if n == 0 {
+            continue;
+        }
+        match cat.mode {
+            DeleteMode::PermanentCache => sum.permanent_items += n,
+            DeleteMode::Trash => sum.trash_items += n,
+        }
+        if let Some(w) = cat.impact.as_ref().and_then(|i| i.warning.as_ref()) {
+            sum.warnings.push(format!("{}: {w}", cat.label));
+        }
+    }
+    Ok(sum)
+}
+
+#[tauri::command]
+fn start_clean(
+    app: AppHandle,
+    s: State<'_, Shared>,
+    selection: Vec<CategorySelection>,
+    dry_run: bool,
+) -> Res<String> {
+    let plan = build_plan(&s, &selection)?;
+    let loc = Locations::detect().ok_or("could not locate your user folders")?;
+    let cfg = s.settings.load();
+    let audit = AuditLog::open_default().map_err(err)?;
+    let shared = s.inner().clone();
+    Ok(ops::spawn(&app, s.inner(), move |sink, cancel| {
+        let targets = targets::builtin(&loc);
+        let policy = Policy::for_current_os();
+        let report = Executor::new(&targets, &policy, &OsDisposer, &audit)
+            .with_options(ExecOptions {
+                dry_run,
+                ages: cfg.age_policy(),
+                detect_in_use: cfg.detect_in_use,
+            })
+            .run(&plan, sink, cancel);
+        match report {
+            Ok(r) => {
+                *shared.report.lock().unwrap() = Some(r);
+                Ok(())
+            }
+            Err(tidy_core::clean::ExecError::Audit { source, report }) => {
+                *shared.report.lock().unwrap() = Some(*report);
+                Err(format!(
+                    "The run was stopped because the audit log could not be written: {source}"
+                ))
+            }
+            Err(e) => Err(err(e)),
+        }
+    }))
+}
+
+#[tauri::command]
+fn get_report(s: State<'_, Shared>) -> Option<CleanReport> {
+    s.report.lock().unwrap().clone()
+}
+
+// ---- Duplicates --------------------------------------------------------------------
+
+#[tauri::command]
+fn start_find_dupes(
+    app: AppHandle,
+    s: State<'_, Shared>,
+    roots: Vec<String>,
+    min_size: u64,
+) -> Res<String> {
+    let roots: Vec<PathBuf> = roots.into_iter().map(PathBuf::from).collect();
+    let mut options = DupeOptions::new(roots);
+    options.min_size = min_size.max(1);
+    let shared = s.inner().clone();
+    Ok(ops::spawn(&app, s.inner(), move |sink, cancel| {
+        let result =
+            dupes::find(&options, &Policy::for_selected_roots(), sink, cancel).map_err(err)?;
+        let roots = options
+            .roots
+            .iter()
+            .filter_map(|r| std::path::absolute(r).ok())
+            .collect();
+        *shared.dupes.lock().unwrap() = Some((result, roots));
+        Ok(())
+    }))
+}
+
+#[tauri::command]
+fn get_dupes(s: State<'_, Shared>) -> Option<DupeResult> {
+    s.dupes.lock().unwrap().as_ref().map(|(r, _)| r.clone())
+}
+
+#[derive(Serialize, Deserialize)]
+struct GroupSelection {
+    group: usize,
+    /// Indices into that group's `files` to move to the Trash.
+    files: Vec<usize>,
+}
+
+/// Which copies to tick if the person asks to keep the oldest, newest or shortest-path one in
+/// every group. The decision is the core's (`suggest_keep`); the UI only shows it as ticks.
+#[tauri::command]
+fn suggest_dupes(s: State<'_, Shared>, strategy: String) -> Res<Vec<GroupSelection>> {
+    use tidy_core::dupes::{suggest_keep, KeepStrategy};
+    let strategy = match strategy.as_str() {
+        "oldest" => KeepStrategy::Oldest,
+        "newest" => KeepStrategy::Newest,
+        "shortest" => KeepStrategy::ShortestPath,
+        other => return Err(format!("unknown strategy '{other}'")),
+    };
+    let guard = s.dupes.lock().unwrap();
+    let (result, _) = guard.as_ref().ok_or("there are no duplicate results")?;
+    Ok(result
+        .groups
+        .iter()
+        .enumerate()
+        .map(|(group, g)| {
+            let keep = suggest_keep(g, strategy);
+            GroupSelection {
+                group,
+                files: (0..g.files.len()).filter(|i| *i != keep).collect(),
+            }
+        })
+        .collect())
+}
+
+#[tauri::command]
+fn start_remove_dupes(
+    app: AppHandle,
+    s: State<'_, Shared>,
+    selection: Vec<GroupSelection>,
+    dry_run: bool,
+) -> Res<String> {
+    let cfg = s.settings.load();
+    let plan = {
+        let guard = s.dupes.lock().unwrap();
+        let (result, roots) = guard
+            .as_ref()
+            .ok_or("there are no duplicate results; search first")?;
+        let mut remove = Vec::new();
+        for sel in &selection {
+            let group = result
+                .groups
+                .get(sel.group)
+                .ok_or("that duplicate group no longer exists")?;
+            for &i in &sel.files {
+                let f = group.files.get(i).ok_or("that file is not in the group")?;
+                if !cfg.is_excluded(&f.path.0) {
+                    remove.push(f.path.0.clone());
+                }
+            }
+        }
+        dupes::plan_from_selection(result, roots, &remove).map_err(err)?
+    };
+    let audit = AuditLog::open_default().map_err(err)?;
+    let shared = s.inner().clone();
+    Ok(ops::spawn(&app, s.inner(), move |sink, cancel| {
+        let policy = Policy::for_selected_roots();
+        let report = DupeExecutor::new(&policy, &OsDisposer, &audit)
+            .with_options(ExecOptions {
+                dry_run,
+                detect_in_use: cfg.detect_in_use,
+                ..Default::default()
+            })
+            .run(&plan, sink, cancel);
+        match report {
+            Ok(r) => {
+                *shared.report.lock().unwrap() = Some(r);
+                Ok(())
+            }
+            Err(tidy_core::clean::ExecError::Audit { source, report }) => {
+                *shared.report.lock().unwrap() = Some(*report);
+                Err(format!(
+                    "The run was stopped because the audit log could not be written: {source}"
+                ))
+            }
+            Err(e) => Err(err(e)),
+        }
+    }))
+}
+
+// ---- Startup, history, insights ------------------------------------------------------
+
+#[tauri::command]
+fn list_startup() -> Res<Vec<StartupEntry>> {
+    startup::backend()
+        .ok_or("startup entries are not supported on this system")?
+        .list()
+        .map_err(err)
+}
+
+#[tauri::command]
+fn set_startup(s: State<'_, Shared>, id: String, enabled: bool) -> Res<()> {
+    let backend = startup::backend().ok_or("startup entries are not supported on this system")?;
+    let audit = AuditLog::open_default().map_err(err)?;
+    startup::apply(backend.as_ref(), &audit, &s.journal, &id, enabled).map_err(err)
+}
+
+#[tauri::command]
+fn history(s: State<'_, Shared>) -> Res<Vec<Change>> {
+    s.journal.list().map_err(err)
+}
+
+#[derive(Serialize)]
+struct UndoReply {
+    /// False when the change was refused (already undone, or changed since).
+    ok: bool,
+    message: String,
+    summary: Option<UndoSummary>,
+}
+
+#[tauri::command]
+fn undo_change(s: State<'_, Shared>, id: String, dry_run: bool) -> Res<UndoReply> {
+    let change = s.journal.get(&id).map_err(err)?;
+    let audit = AuditLog::open_default().map_err(err)?;
+    match undo::undo_change(&s.journal, &audit, &change, dry_run) {
+        Ok(summary) => Ok(UndoReply {
+            ok: true,
+            message: String::new(),
+            summary: Some(summary),
+        }),
+        Err(UndoFailure::Refused(m)) => Ok(UndoReply {
+            ok: false,
+            message: m,
+            summary: None,
+        }),
+        Err(e) => Err(err(e)),
+    }
+}
+
+#[derive(Serialize)]
+struct InsightsReply {
+    memory: Option<insights::memory::MemoryReport>,
+    registry: Option<insights::registry::RegistryReport>,
+    shortcuts: Option<insights::shortcuts::ShortcutReport>,
+}
+
+#[tauri::command]
+async fn get_insights() -> Res<InsightsReply> {
+    tauri::async_runtime::spawn_blocking(|| InsightsReply {
+        memory: insights::memory::report(),
+        registry: insights::registry::report(),
+        shortcuts: insights::shortcuts::report(),
+    })
+    .await
+    .map_err(err)
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let shared = Shared::new().expect("could not locate the application data folder");
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(shared)
+        .invoke_handler(tauri::generate_handler![
+            app_info,
+            get_disclaimer,
+            accept_disclaimer,
+            get_settings,
+            save_settings,
+            list_targets,
+            cancel,
+            start_scan,
+            get_scan,
+            plan_summary,
+            start_clean,
+            get_report,
+            start_find_dupes,
+            get_dupes,
+            suggest_dupes,
+            start_remove_dupes,
+            list_startup,
+            set_startup,
+            history,
+            undo_change,
+            get_insights,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Tidy");
+}

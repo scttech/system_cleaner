@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Minimum permissions for the main window: IPC to our own commands and the folder picker.","local":true,"windows":["main"],"permissions":["core:default","dialog:allow-open"]}}

@@ -1,0 +1,185 @@
+// Mirrors the JSON that tidy-core serializes. Paths are a plain string, or
+// { raw: number[] } when the path is not valid Unicode.
+export type RawPath = string | { raw: number[] };
+export type Risk = "safe" | "review" | "advanced";
+export type Rebuild = "none" | "low" | "moderate" | "high";
+
+export interface Impact {
+  rebuild: Rebuild;
+  note: string;
+  warning?: string | null;
+}
+export interface ScanItem {
+  path: RawPath;
+  bytes: number;
+  modified_unix: number | null;
+}
+export interface ScanCategory {
+  target_id: string;
+  label: string;
+  description: string;
+  risk: Risk;
+  mode: "permanent_cache" | "trash";
+  impact?: Impact | null;
+  items: ScanItem[];
+  skipped_entries: number;
+  refused_items: number;
+  in_use_files: number;
+  in_use_bytes: number;
+}
+export interface SkippedTarget {
+  target_id: string;
+  label: string;
+  reason: string;
+}
+export interface ScanResult {
+  categories: ScanCategory[];
+  skipped_targets: SkippedTarget[];
+}
+
+export type Outcome =
+  | "Done"
+  | "WouldClean"
+  | "SkippedInUse"
+  | "Gone"
+  | { NoLongerEligible: { reason: string } }
+  | { RefusedBySafety: { reason: string } }
+  | { Error: { message: string } };
+export interface ItemReport {
+  target_id: string;
+  path: RawPath;
+  bytes: number;
+  freed: number;
+  outcome: Outcome;
+}
+export interface CleanReport {
+  items: ItemReport[];
+  dry_run: boolean;
+  cancelled: boolean;
+}
+
+export interface DupeFile {
+  path: RawPath;
+  modified_unix: number | null;
+}
+export interface DupeGroup {
+  hash: string;
+  bytes_each: number;
+  files: DupeFile[];
+}
+export interface DupeResult {
+  groups: DupeGroup[];
+  files_examined: number;
+  skipped_entries: number;
+  hardlinks_skipped: number;
+}
+export interface GroupSelection {
+  group: number;
+  files: number[];
+}
+export interface CategorySelection {
+  target_id: string;
+  indices: number[];
+}
+
+export interface StartupEntry {
+  id: string;
+  name: string;
+  command: string;
+  source: string;
+  scope: "user" | "machine";
+  location: string;
+  enabled: boolean;
+  can_toggle: boolean;
+}
+
+export type Change = {
+  id: string;
+  ts: string;
+  description: string;
+  undone_at?: string | null;
+} & (
+  | { kind: "registry"; backup: RawPath; keys: string[] }
+  | { kind: "startup"; entry_id: string; was_enabled: boolean; now_enabled: boolean }
+);
+export interface UndoReply {
+  ok: boolean;
+  message: string;
+  summary: { dry_run: boolean; lines: string[]; complete: boolean } | null;
+}
+
+export type Theme = "system" | "light" | "dark";
+export interface Settings {
+  disclaimer: { version: number; accepted_at: string } | null;
+  theme: Theme;
+  show_advanced: boolean;
+  min_age_all_secs: number | null;
+  min_age_secs: Record<string, number>;
+  exclusions: RawPath[];
+  detect_in_use: boolean;
+}
+export interface TargetInfo {
+  id: string;
+  label: string;
+  risk: Risk;
+  default_age_secs: number | null;
+}
+export interface AppInfo {
+  version: string;
+  license: string;
+  short_disclaimer: string;
+  os: string;
+  audit_log: string;
+  settings_file: string;
+  change_journal: string;
+}
+export interface DisclaimerInfo {
+  version: number;
+  title: string;
+  paragraphs: string[];
+  checkbox: string;
+  accepted: boolean;
+}
+export interface PlanSummary {
+  items: number;
+  bytes: number;
+  permanent_items: number;
+  trash_items: number;
+  warnings: string[];
+}
+export interface Insights {
+  memory: {
+    total_bytes: number;
+    available_bytes: number;
+    used_percent: number;
+    process_count: number;
+    pressure: string;
+    verdict: string;
+    top: { name: string; bytes: number; processes: number }[];
+  } | null;
+  registry: {
+    entries_checked: number;
+    dangling: { kind: string; name: string; points_to: string }[];
+    note: string;
+  } | null;
+  shortcuts: {
+    checked: number;
+    not_judged: number;
+    broken: { shortcut: RawPath; target: string; location: string }[];
+    note: string;
+  } | null;
+}
+
+export interface Progress {
+  op_id: string;
+  phase: string;
+  files_seen: number;
+  bytes: number;
+  current_path: string;
+}
+export interface Finished {
+  op_id: string;
+  ok: boolean;
+  cancelled: boolean;
+  error: string | null;
+}

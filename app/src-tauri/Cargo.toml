@@ -1,0 +1,32 @@
+[package]
+name = "tidy-app"
+description = "Tidy desktop app: a thin Tauri adapter over tidy-core. No business logic lives here."
+version = "0.0.1"
+edition = "2021"
+license = "MIT"
+rust-version = "1.80"
+
+[lib]
+name = "tidy_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+# Its own workspace root, so `cargo test --workspace` at the repository root never needs
+# the WebView toolchain.
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tidy-core = { path = "../../crates/tidy-core" }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

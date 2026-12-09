@@ -1,0 +1,73 @@
+// The only file that talks to the backend. Everything else renders state.
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { open } from "@tauri-apps/plugin-dialog";
+import type * as T from "./types";
+
+export const api = {
+  appInfo: () => invoke<T.AppInfo>("app_info"),
+  getDisclaimer: () => invoke<T.DisclaimerInfo>("get_disclaimer"),
+  acceptDisclaimer: () => invoke<void>("accept_disclaimer"),
+  getSettings: () => invoke<T.Settings>("get_settings"),
+  saveSettings: (settings: T.Settings) => invoke<void>("save_settings", { settings }),
+  listTargets: () => invoke<T.TargetInfo[]>("list_targets"),
+  cancel: (opId: string) => invoke<void>("cancel", { opId }),
+  startScan: () => invoke<string>("start_scan"),
+  getScan: () => invoke<T.ScanResult | null>("get_scan"),
+  planSummary: (selection: T.CategorySelection[]) => invoke<T.PlanSummary>("plan_summary", { selection }),
+  startClean: (selection: T.CategorySelection[], dryRun: boolean) =>
+    invoke<string>("start_clean", { selection, dryRun }),
+  getReport: () => invoke<T.CleanReport | null>("get_report"),
+  startFindDupes: (roots: string[], minSize: number) => invoke<string>("start_find_dupes", { roots, minSize }),
+  getDupes: () => invoke<T.DupeResult | null>("get_dupes"),
+  suggestDupes: (strategy: "oldest" | "newest" | "shortest") =>
+    invoke<T.GroupSelection[]>("suggest_dupes", { strategy }),
+  startRemoveDupes: (selection: T.GroupSelection[], dryRun: boolean) =>
+    invoke<string>("start_remove_dupes", { selection, dryRun }),
+  listStartup: () => invoke<T.StartupEntry[]>("list_startup"),
+  setStartup: (id: string, enabled: boolean) => invoke<void>("set_startup", { id, enabled }),
+  history: () => invoke<T.Change[]>("history"),
+  undo: (id: string, dryRun: boolean) => invoke<T.UndoReply>("undo_change", { id, dryRun }),
+  insights: () => invoke<T.Insights>("get_insights"),
+};
+
+/** Opens the system folder picker. Returns the chosen folders (empty if cancelled). */
+export async function pickFolders(multiple: boolean): Promise<string[]> {
+  const r = await open({ directory: true, multiple });
+  return r == null ? [] : Array.isArray(r) ? r : [r];
+}
+
+/**
+ * Starts a background operation and follows it to the end. Listeners are attached *before*
+ * the operation starts, so a fast one cannot finish unseen.
+ */
+export async function runOp(
+  start: () => Promise<string>,
+  onProgress: (p: T.Progress) => void,
+  onStarted?: (opId: string) => void,
+): Promise<T.Finished> {
+  let opId: string | null = null;
+  const early: T.Progress[] = [];
+  const earlyDone: T.Finished[] = [];
+  let resolve!: (f: T.Finished) => void;
+  const done = new Promise<T.Finished>((r) => (resolve = r));
+  const offProgress = await listen<T.Progress>("progress", (e) => {
+    if (opId === null) early.push(e.payload);
+    else if (e.payload.op_id === opId) onProgress(e.payload);
+  });
+  const offDone = await listen<T.Finished>("finished", (e) => {
+    if (opId === null) earlyDone.push(e.payload);
+    else if (e.payload.op_id === opId) resolve(e.payload);
+  });
+  try {
+    opId = await start();
+    onStarted?.(opId);
+    early.filter((p) => p.op_id === opId).forEach(onProgress);
+    const already = earlyDone.find((f) => f.op_id === opId);
+    if (already) resolve(already);
+    return await done;
+  } finally {
+    offProgress();
+    offDone();
+  }
+}

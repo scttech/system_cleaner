@@ -1,0 +1,231 @@
+// Application state. Holds what the backend sent and what the person has ticked; no rules.
+import { SvelteSet } from "svelte/reactivity";
+import { api, runOp } from "./api";
+import type * as T from "./types";
+
+export type View = "dashboard" | "review" | "duplicates" | "startup" | "history" | "settings" | "about";
+
+export interface RunState {
+  kind: "scan" | "clean" | "dupes-find" | "dupes-remove";
+  opId: string | null;
+  phase: string;
+  filesSeen: number;
+  bytes: number;
+  currentPath: string;
+  cancelling: boolean;
+}
+
+export const app = $state({
+  ready: false,
+  view: "dashboard" as View,
+  disclaimer: null as T.DisclaimerInfo | null,
+  info: null as T.AppInfo | null,
+  settings: null as T.Settings | null,
+  targets: [] as T.TargetInfo[],
+  scan: null as T.ScanResult | null,
+  selection: {} as Record<string, SvelteSet<number>>,
+  run: null as RunState | null,
+  report: null as T.CleanReport | null,
+  error: "" as string,
+  notice: "" as string,
+});
+
+function begin(kind: RunState["kind"]): RunState {
+  return { kind, opId: null, phase: "", filesSeen: 0, bytes: 0, currentPath: "", cancelling: false };
+}
+
+/** Runs a backend operation, mirroring its progress into `app.run`. Resolves when it ends. */
+async function track(kind: RunState["kind"], start: () => Promise<string>): Promise<T.Finished> {
+  app.run = begin(kind);
+  try {
+    return await runOp(
+      start,
+      (p) => {
+        if (!app.run) return;
+        app.run.phase = p.phase;
+        app.run.filesSeen = p.files_seen;
+        app.run.bytes = p.bytes;
+        app.run.currentPath = p.current_path;
+      },
+      (id) => {
+        if (app.run) app.run.opId = id;
+      },
+    );
+  } finally {
+    app.run = null;
+  }
+}
+
+export async function cancelRun() {
+  if (app.run?.opId) {
+    app.run.cancelling = true;
+    await api.cancel(app.run.opId);
+  }
+}
+
+export function fail(e: unknown) {
+  app.error = typeof e === "string" ? e : e instanceof Error ? e.message : String(e);
+}
+
+export async function init() {
+  try {
+    [app.disclaimer, app.info, app.settings] = await Promise.all([
+      api.getDisclaimer(),
+      api.appInfo(),
+      api.getSettings(),
+    ]);
+    app.targets = await api.listTargets().catch(() => []);
+    app.scan = await api.getScan();
+    if (app.scan) resetSelection();
+  } catch (e) {
+    fail(e);
+  } finally {
+    app.ready = true;
+  }
+}
+
+export async function acceptDisclaimer() {
+  await api.acceptDisclaimer();
+  if (app.disclaimer) app.disclaimer.accepted = true;
+  app.settings = await api.getSettings();
+}
+
+export async function updateSettings(patch: Partial<T.Settings>) {
+  if (!app.settings) return;
+  const next = { ...app.settings, ...patch };
+  try {
+    await api.saveSettings(next);
+    app.settings = await api.getSettings();
+  } catch (e) {
+    fail(e);
+  }
+}
+
+// ---- scan and selection ---------------------------------------------------------------
+
+/** Safe categories are pre-selected; everything else starts unticked. */
+export function resetSelection() {
+  const sel: Record<string, SvelteSet<number>> = {};
+  for (const c of app.scan?.categories ?? []) {
+    sel[c.target_id] = new SvelteSet(c.risk === "safe" ? c.items.map((_, i) => i) : []);
+  }
+  app.selection = sel;
+}
+
+export async function scanNow() {
+  app.error = "";
+  const fin = await track("scan", () => api.startScan());
+  if (!fin.ok) return fail(fin.error ?? "The scan failed.");
+  if (fin.cancelled) app.notice = "Scan cancelled.";
+  app.scan = await api.getScan();
+  resetSelection();
+}
+
+export function selectedItems(c: T.ScanCategory): { count: number; bytes: number } {
+  const set = app.selection[c.target_id];
+  let bytes = 0;
+  set?.forEach((i) => (bytes += c.items[i]?.bytes ?? 0));
+  return { count: set?.size ?? 0, bytes };
+}
+
+export function totalSelected(): { count: number; bytes: number } {
+  let count = 0;
+  let bytes = 0;
+  for (const c of app.scan?.categories ?? []) {
+    const s = selectedItems(c);
+    count += s.count;
+    bytes += s.bytes;
+  }
+  return { count, bytes };
+}
+
+export function currentSelection(): T.CategorySelection[] {
+  return Object.entries(app.selection)
+    .filter(([, set]) => set.size > 0)
+    .map(([target_id, set]) => ({ target_id, indices: [...set].sort((a, b) => a - b) }));
+}
+
+export async function runClean(dryRun: boolean): Promise<T.CleanReport | null> {
+  app.error = "";
+  const sel = currentSelection();
+  const fin = await track("clean", () => api.startClean(sel, dryRun));
+  if (!fin.ok) {
+    fail(fin.error ?? "The clean-up failed.");
+  }
+  app.report = await api.getReport();
+  return app.report;
+}
+
+// ---- duplicates -----------------------------------------------------------------------
+
+export const dupes = $state({
+  roots: [] as string[],
+  minSize: 1024 * 1024,
+  result: null as T.DupeResult | null,
+  searched: false,
+  report: null as T.CleanReport | null,
+});
+
+/** Selection keys are `${group}:${file}`. */
+export function dupeKey(g: number, f: number) {
+  return `${g}:${f}`;
+}
+const picked = new SvelteSet<string>();
+export const dupePicked = picked;
+
+export async function findDupes() {
+  app.error = "";
+  picked.clear();
+  dupes.report = null;
+  const fin = await track("dupes-find", () => api.startFindDupes(dupes.roots, dupes.minSize));
+  if (!fin.ok) return fail(fin.error ?? "The search failed.");
+  dupes.result = await api.getDupes();
+  dupes.searched = true;
+}
+
+export async function suggestDupes(strategy: "oldest" | "newest" | "shortest") {
+  try {
+    const sel = await api.suggestDupes(strategy);
+    picked.clear();
+    for (const g of sel) for (const f of g.files) picked.add(dupeKey(g.group, f));
+  } catch (e) {
+    fail(e);
+  }
+}
+
+export function dupeSelection(): T.GroupSelection[] {
+  const byGroup = new Map<number, number[]>();
+  for (const k of picked) {
+    const [g, f] = k.split(":").map(Number);
+    byGroup.set(g, [...(byGroup.get(g) ?? []), f]);
+  }
+  return [...byGroup].map(([group, files]) => ({ group, files }));
+}
+
+export function dupeSavings(): { files: number; bytes: number } {
+  let files = 0;
+  let bytes = 0;
+  for (const k of picked) {
+    const g = dupes.result?.groups[Number(k.split(":")[0])];
+    if (g) {
+      files++;
+      bytes += g.bytes_each;
+    }
+  }
+  return { files, bytes };
+}
+
+export async function removeDupes(dryRun: boolean): Promise<T.CleanReport | null> {
+  app.error = "";
+  const sel = dupeSelection();
+  const fin = await track("dupes-remove", () => api.startRemoveDupes(sel, dryRun));
+  if (!fin.ok) fail(fin.error ?? "Removing duplicates failed.");
+  dupes.report = await api.getReport();
+  return dupes.report;
+}
+
+export function applyTheme(theme: T.Theme | undefined) {
+  const root = document.documentElement;
+  if (!theme || theme === "system") root.removeAttribute("data-theme");
+  else root.dataset.theme = theme;
+}
