@@ -39,23 +39,31 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
 - [x] CLI: `tidy scan [--json] [--advanced] [--items]` prints per-category totals
 - [x] Verify results against a real machine and compare with Norton's "7.36 GB" claim. Result (Windows dev machine, real `%TEMP%`, `--min-age 0 --no-in-use-check`): browser caches 898 MiB (941 MB) vs Norton's 949.79 "browser junk", within 1%. Non-browser junk 1.9 GiB (2.1 GB) vs Norton's 7.36 GB "system junk"; the remaining ~5 GB is not reproducible without Norton's per-item list and most likely sits in elevation-only or non-junk system areas (Windows Update download cache 0.7 GiB, Windows\Logs 0.4 GiB, Package Cache 1.4 GiB, ...). Norton's other "issues" (registry keys, process counts, broken shortcuts, "Cloud Cleaner" estimate) are explicit non-goals or not measurements of this machine.
 
+## Phase 2b: Developer caches and insights (added after the Norton comparison)
+- [x] `Impact` (rebuild cost none/low/moderate/high + plain-English note) on every target, shown in `tidy scan` and in JSON; Moderate/High are always called out
+- [x] Developer cache targets (Review risk, 7-day default age): npm, Yarn, pip, Cargo, Gradle, Go build, NuGet http cache, JetBrains caches/indexes, Playwright and Puppeteer browsers, plus Maven `~/.m2/repository` (High rebuild; warns that locally installed artifacts may be unrecoverable) and the pnpm store (warns that hard links make the freed space smaller than shown; both Trash mode). General caches exclude them so nothing is double-counted
+- [x] Read-only `insights`: memory pressure and top programs (replaces "N processes are slowing your PC" with real numbers), stale registry references on Windows (Uninstall, App Paths, Run/RunOnce). `tidy insights [--json]`
+- [x] Read-only broken-shortcut report (`insights::shortcuts`, a pure `.lnk` parser; Desktop, Start Menu and Recent; only plain local targets the OS says are *not found* are called broken, everything else is "not judged"). Report only: Tidy never deletes shortcuts
+- [x] Real clean verified in a disposable Linux container (`docker/Dockerfile`, `scripts/e2e-linux.sh`): runs the full test suite as a normal user, then `tidy clean --yes` and `tidy dupes-clean --yes` against a synthetic home. Windows-specific behavior (Recycle Bin, sharing violations, junctions) still needs a Windows VM; not automated
+- Scope note: registry cleaning and RAM/process "optimizing" remain non-goals. Insights only *report*; Tidy never writes to the registry or stops a process.
+
 ## Phase 3: Junk cleaner (execution)
-- [ ] Executor: pure-cache targets use delete; everything else uses `trash`
-- [ ] Skip in-use files, report skipped count and bytes
-- [ ] Per-item selection (plan can exclude categories or paths)
-- [ ] Re-validate each path against safety layer *at execution time* (not just scan time)
-- [ ] CLI: `tidy clean --plan plan.json --yes`
-- [ ] Integration tests against temp directory fixtures (never real user dirs in tests)
+- [x] Executor: pure-cache targets use delete; everything else uses `trash` (`clean` module; dry-run by default)
+- [x] Skip in-use files, report skipped count and bytes
+- [x] Per-item selection (plan can exclude categories or paths): `--include-target`, `--exclude-target`, `--exclude-path`, or edit the plan
+- [x] Re-validate each path against safety layer *at execution time* (not just scan time). This also re-applies the target's own rules (age, filter, excludes, owner, links, in-use), so an edited plan cannot widen what is deletable
+- [x] CLI: `tidy clean --plan plan.json [--yes]` (without `--yes` it is a dry run); plans come from `tidy scan --save-plan`
+- [x] Integration tests against temp directory fixtures (never real user dirs in tests). The one test that touches the real Trash is `#[ignore]`d
 
 ## Phase 4: Duplicate finder
-- [ ] Pipeline: group by size, then partial hash (first/last N KB), then full BLAKE3
-- [ ] Configurable roots, min size, ignore patterns, exclude system/app dirs
-- [ ] Output: groups with files, sizes, modified dates
-- [ ] Rules: always keep at least one per group; never auto-select; optional "suggest" (oldest, shortest path) the user can accept
-- [ ] Deletion goes to Trash only
-- [ ] Handle hardlinks (same inode is not a duplicate) and cancellation
-- [ ] CLI: `tidy dupes <paths...>`
-- [ ] Benchmarks on large trees
+- [x] Pipeline: group by size, then partial hash (first/last N KB), then full BLAKE3
+- [x] Configurable roots, min size, ignore patterns, exclude system/app dirs
+- [x] Output: groups with files, sizes, modified dates
+- [x] Rules: always keep at least one per group (enforced in core: plan validation, and the executor re-verifies a kept copy's content before removing anything); never auto-select; `--keep oldest|newest|shortest` only when asked, with a plan to review
+- [x] Deletion goes to Trash only
+- [x] Handle hardlinks (same inode is not a duplicate) and cancellation
+- [x] CLI: `tidy dupes <paths...>` and `tidy dupes-clean --plan FILE [--yes]` (dry run by default)
+- [x] Benchmarks on large trees: `#[ignore]`d `large_tree_benchmark` test (run with `--ignored --nocapture`)
 
 ## Phase 5: Startup manager
 - [ ] Common `StartupEntry` model: id, name, command, source, enabled, publisher (if known), impact (if known)
@@ -102,8 +110,8 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
 - Docs updated (README/ARCHITECTURE/SAFETY if behavior changed)
 
 ## Explicit non-goals
-- Registry "cleaning" (no real benefit, real risk)
-- RAM "optimizers"
+- Registry "cleaning" (no real benefit, real risk). Read-only reporting is allowed (see `insights`); modifying is not
+- RAM "optimizers" / stopping processes. Read-only memory reporting is allowed; acting on it is not
 - Automatic uninstalling of apps
 - Fear-based "issues found" counts
 - Admin/root operations in v1

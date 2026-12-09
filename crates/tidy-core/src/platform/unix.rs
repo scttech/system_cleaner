@@ -27,6 +27,15 @@ pub(crate) fn units_to_os_string(units: &[u32]) -> Option<OsString> {
     bytes.map(OsString::from_vec)
 }
 
+pub(crate) fn remove_file(path: &Path) -> std::io::Result<()> {
+    fs::remove_file(path)
+}
+
+/// `ETXTBSY` (text file busy): the file is a running executable.
+pub(crate) fn is_lock_error(e: &std::io::Error) -> bool {
+    e.raw_os_error() == Some(26)
+}
+
 /// Compares file owners against the owner of the user's home directory. Fails closed:
 /// if the home directory cannot be inspected, nothing counts as owned.
 pub(crate) struct OwnerCheck {

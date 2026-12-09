@@ -93,13 +93,10 @@ pub struct AuditLog {
 }
 
 impl AuditLog {
-    /// Opens (creating parent directories if needed) the log at `path`.
+    /// The log at `path`. Nothing is created on disk until the first record is appended, so
+    /// a dry run leaves no trace.
     pub fn open(path: impl Into<PathBuf>) -> Result<Self, AuditError> {
-        let path = path.into();
-        if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir)?;
-        }
-        Ok(Self { path })
+        Ok(Self { path: path.into() })
     }
 
     /// The log in the OS application-data directory.
@@ -120,6 +117,9 @@ impl AuditLog {
     pub fn append(&self, record: &AuditRecord) -> Result<(), AuditError> {
         let mut line = serde_json::to_string(record)?;
         line.push('\n');
+        if let Some(dir) = self.path.parent() {
+            fs::create_dir_all(dir)?;
+        }
         let mut f = OpenOptions::new()
             .create(true)
             .append(true)
@@ -247,6 +247,16 @@ mod tests {
         log.append(&rec("plain", AuditOutcome::Done)).unwrap();
         let text = fs::read_to_string(log.path()).unwrap();
         assert_eq!(text.matches("path_raw").count(), 1);
+    }
+
+    #[test]
+    fn opening_a_log_creates_nothing_until_the_first_record() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("deep/er/audit.jsonl");
+        let log = AuditLog::open(&path).unwrap();
+        assert!(!dir.path().join("deep").exists());
+        log.append(&rec("a", AuditOutcome::Done)).unwrap();
+        assert!(path.exists());
     }
 
     #[test]

@@ -33,10 +33,15 @@ pub(crate) use os::crosses_mount;
 pub(crate) use os::home_protected_subdirs;
 /// True if the metadata describes a symlink, junction or other reparse point.
 pub(crate) use os::is_link;
+/// True if the error means another process has the file open or locked.
+pub(crate) use os::is_lock_error;
 /// Makes separators uniform for paths assembled from "a/b" strings (a no-op off Windows).
 pub(crate) use os::normalize_separators;
 /// Lossless conversion of an OS string to code units (UTF-16 units on Windows, bytes on Unix).
 pub(crate) use os::os_str_to_units;
+/// Removes one file. On Windows a read-only file is made writable first (read-only is common
+/// in package caches and does not mean "protected").
+pub(crate) use os::remove_file;
 /// Directories that are protected only as themselves (their contents are judged separately).
 pub(crate) use os::system_protected_exact;
 /// System directories that are never touched, including everything beneath them.

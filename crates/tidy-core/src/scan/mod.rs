@@ -116,6 +116,40 @@ impl Default for ScanOptions {
     }
 }
 
+/// The result of re-checking one planned item against its target's rules.
+pub(crate) enum Eligibility {
+    Eligible {
+        bytes: u64,
+    },
+    /// Something inside is held open by another program.
+    InUse,
+    /// Fails a rule; the string says which kind of rule in plain words.
+    No(String),
+}
+
+/// Re-checks a single item (a file or a directory) against the target's *current* rules:
+/// age, name filter, excluded folders, ownership, links, readability and in-use. The
+/// executor calls this right before acting, so a plan file can never widen what is
+/// deletable beyond what a scan would offer.
+pub(crate) fn check_item(
+    now: SystemTime,
+    target: &Target,
+    path: &Path,
+    ages: &AgePolicy,
+    in_use: Option<&InUseChecker>,
+    cancel: &CancelToken,
+) -> Eligibility {
+    Walker::new(
+        now,
+        target,
+        ages.effective(target),
+        in_use,
+        &NullSink,
+        cancel,
+    )
+    .check_path(path)
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum ScanError {
     #[error("scan was cancelled")]
@@ -245,6 +279,7 @@ fn scan_target(
         description: target.description.clone(),
         risk: target.risk,
         mode: target.mode,
+        impact: target.impact.clone(),
         items,
         skipped_entries: walker.skipped(),
         refused_items: refused.len() as u64,

@@ -1,8 +1,15 @@
 mod age;
+mod dupes_cmd;
 mod render;
 
-use anyhow::{Context, Result};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
+use tidy_core::audit::AuditLog;
+use tidy_core::clean::{ExecOptions, Executor, OsDisposer};
+use tidy_core::plan::{CleanPlan, Outcome};
 use tidy_core::safety::Policy;
 use tidy_core::scan::{scan, CancelToken, NullSink, ScanOptions};
 use tidy_core::targets::{self, Locations};
@@ -37,12 +44,90 @@ enum Command {
         /// Do not check whether files are open in another program.
         #[arg(long)]
         no_in_use_check: bool,
+        /// Write a cleanup plan (the Safe items) to this file for `tidy clean`.
+        #[arg(long, value_name = "FILE")]
+        save_plan: Option<PathBuf>,
+        /// Add this whole target to the saved plan, e.g. dev.npm. Repeatable.
+        #[arg(long, value_name = "TARGET")]
+        include_target: Vec<String>,
+        /// Leave this target out of the saved plan. Repeatable.
+        #[arg(long, value_name = "TARGET")]
+        exclude_target: Vec<String>,
+        /// Leave this path (and everything under it) out of the saved plan. Repeatable.
+        #[arg(long, value_name = "PATH")]
+        exclude_path: Vec<PathBuf>,
+    },
+    /// Carry out a saved plan. Without --yes this is a dry run and nothing is changed.
+    Clean {
+        /// The plan written by `tidy scan --save-plan`.
+        #[arg(long, value_name = "FILE")]
+        plan: PathBuf,
+        /// Actually remove things. Without this, only report what would happen.
+        #[arg(long)]
+        yes: bool,
+        /// Must match the ages used for the scan, e.g. 12h, 3d, or 0.
+        #[arg(long, value_name = "AGE")]
+        min_age: Option<String>,
+        /// Per-target age, e.g. win.temp=0. Repeatable.
+        #[arg(long, value_name = "TARGET=AGE")]
+        min_age_for: Vec<String>,
+        /// Do not check whether files are open in another program.
+        #[arg(long)]
+        no_in_use_check: bool,
+    },
+    /// Find byte-identical duplicate files. Read-only: nothing is modified.
+    Dupes {
+        /// Folders to search.
+        #[arg(required = true, value_name = "PATH")]
+        paths: Vec<PathBuf>,
+        /// Ignore files smaller than this, e.g. 500k, 1m, 2g.
+        #[arg(long, default_value = "1m", value_name = "SIZE")]
+        min_size: String,
+        /// Ignore files whose full path matches this glob, e.g. "**/*.iso". Repeatable.
+        #[arg(long, value_name = "GLOB")]
+        ignore: Vec<String>,
+        /// Also skip folders with this name. Repeatable.
+        #[arg(long, value_name = "NAME")]
+        skip: Vec<String>,
+        /// Search folders that are skipped by default (.git, node_modules, AppData, ...).
+        #[arg(long)]
+        no_default_skips: bool,
+        /// Print the full result as JSON.
+        #[arg(long)]
+        json: bool,
+        /// How many groups to list (largest first).
+        #[arg(long, default_value_t = 20, value_name = "N")]
+        top: usize,
+        /// Which copy a saved plan keeps.
+        #[arg(long, value_enum, requires = "save_plan")]
+        keep: Option<dupes_cmd::Keep>,
+        /// Write a removal plan to this file for `tidy dupes-clean` (needs --keep).
+        #[arg(long, value_name = "FILE", requires = "keep")]
+        save_plan: Option<PathBuf>,
+    },
+    /// Move the duplicates in a saved plan to the Trash. Without --yes this is a dry run.
+    DupesClean {
+        /// The plan written by `tidy dupes --save-plan`.
+        #[arg(long, value_name = "FILE")]
+        plan: PathBuf,
+        /// Actually move files to the Trash. Without this, only report what would happen.
+        #[arg(long)]
+        yes: bool,
+        /// Do not check whether files are open in another program.
+        #[arg(long)]
+        no_in_use_check: bool,
+    },
+    /// Read-only facts about memory use and stale registry entries. Changes nothing.
+    Insights {
+        /// Print the full result as JSON.
+        #[arg(long)]
+        json: bool,
     },
     /// List the cleanup targets, their ids, risk levels and default minimum ages.
     Targets,
 }
 
-fn main() -> Result<()> {
+fn main() -> Result<ExitCode> {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .with_writer(std::io::stderr)
@@ -56,15 +141,89 @@ fn main() -> Result<()> {
             min_age,
             min_age_for,
             no_in_use_check,
-        } => cmd_scan(&ScanArgs {
-            json,
-            advanced,
-            items,
+            save_plan,
+            include_target,
+            exclude_target,
+            exclude_path,
+        } => {
+            cmd_scan(&ScanArgs {
+                json,
+                advanced,
+                items,
+                min_age,
+                min_age_for,
+                no_in_use_check,
+                save_plan,
+                include_target,
+                exclude_target,
+                exclude_path,
+            })?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Clean {
+            plan,
+            yes,
             min_age,
             min_age_for,
             no_in_use_check,
+        } => cmd_clean(
+            &plan,
+            yes,
+            min_age.as_deref(),
+            &min_age_for,
+            no_in_use_check,
+        ),
+        Command::Dupes {
+            paths,
+            min_size,
+            ignore,
+            skip,
+            no_default_skips,
+            json,
+            top,
+            keep,
+            save_plan,
+        } => dupes_cmd::cmd_dupes(&dupes_cmd::DupesArgs {
+            paths,
+            min_size,
+            ignore,
+            skip,
+            no_default_skips,
+            json,
+            top,
+            keep,
+            save_plan,
         }),
-        Command::Targets => cmd_targets(),
+        Command::DupesClean {
+            plan,
+            yes,
+            no_in_use_check,
+        } => dupes_cmd::cmd_dupes_clean(&plan, yes, no_in_use_check, DISCLAIMER),
+        Command::Insights { json } => {
+            let memory = tidy_core::insights::memory::report();
+            let registry = tidy_core::insights::registry::report();
+            let shortcuts = tidy_core::insights::shortcuts::report();
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::json!({
+                        "memory": memory,
+                        "registry": registry,
+                        "shortcuts": shortcuts,
+                    }))?
+                );
+            } else {
+                print!(
+                    "{}",
+                    render::render_insights(memory.as_ref(), registry.as_ref(), shortcuts.as_ref())
+                );
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Targets => {
+            cmd_targets()?;
+            Ok(ExitCode::SUCCESS)
+        }
     }
 }
 
@@ -75,6 +234,10 @@ struct ScanArgs {
     min_age: Option<String>,
     min_age_for: Vec<String>,
     no_in_use_check: bool,
+    save_plan: Option<PathBuf>,
+    include_target: Vec<String>,
+    exclude_target: Vec<String>,
+    exclude_path: Vec<PathBuf>,
 }
 
 fn locations() -> Result<Locations> {
@@ -101,7 +264,88 @@ fn cmd_scan(args: &ScanArgs) -> Result<()> {
     } else {
         print!("{}", render::render_scan(&result, args.items));
     }
+    if let Some(file) = &args.save_plan {
+        for id in args.include_target.iter().chain(&args.exclude_target) {
+            if !ids.contains(&id.as_str()) {
+                bail!("unknown target '{id}' (run `tidy targets` to list them)");
+            }
+        }
+        let mut plan = CleanPlan::default_selection(&result);
+        for id in &args.include_target {
+            plan = plan.with_target_from(&result, id);
+        }
+        for id in &args.exclude_target {
+            plan = plan.without_target(id);
+        }
+        for path in &args.exclude_path {
+            plan = plan.without_path(path);
+        }
+        std::fs::write(file, serde_json::to_string_pretty(&plan)?)
+            .with_context(|| format!("could not write {}", file.display()))?;
+        eprintln!(
+            "Saved a plan of {} items ({}) to {}. Review it, then run: tidy clean --plan {}",
+            plan.items.len(),
+            render::human_bytes(plan.total_bytes()),
+            file.display(),
+            file.display()
+        );
+    } else if !args.include_target.is_empty()
+        || !args.exclude_target.is_empty()
+        || !args.exclude_path.is_empty()
+    {
+        bail!("--include-target, --exclude-target and --exclude-path only apply with --save-plan");
+    }
     Ok(())
+}
+
+const DISCLAIMER: &str = "Provided \"AS IS\" with no warranty or guarantee. Use at your own risk. Review all changes before cleaning and keep backups of important data.";
+
+fn cmd_clean(
+    plan_file: &PathBuf,
+    yes: bool,
+    min_age: Option<&str>,
+    min_age_for: &[String],
+    no_in_use_check: bool,
+) -> Result<ExitCode> {
+    let text = std::fs::read_to_string(plan_file)
+        .with_context(|| format!("could not read {}", plan_file.display()))?;
+    let plan: CleanPlan = serde_json::from_str(&text)
+        .with_context(|| format!("{} is not a valid Tidy plan", plan_file.display()))?;
+    let targets = targets::builtin(&locations()?);
+    let ids: Vec<&str> = targets.iter().map(|t| t.id.as_str()).collect();
+    let ages = age::build_policy(min_age, min_age_for, &ids)?;
+    let policy = Policy::for_current_os();
+    let audit = AuditLog::open_default().context("could not locate the audit log")?;
+
+    eprintln!(
+        "Plan: {} items, {} as scanned.",
+        plan.items.len(),
+        render::human_bytes(plan.total_bytes())
+    );
+    if yes {
+        eprintln!("{DISCLAIMER}");
+        eprintln!("Audit log: {}", audit.path().display());
+    }
+    let report = Executor::new(&targets, &policy, &OsDisposer, &audit)
+        .with_options(ExecOptions {
+            dry_run: !yes,
+            ages,
+            detect_in_use: !no_in_use_check,
+        })
+        .run(&plan, &NullSink, &CancelToken::new())?;
+    print!("{}", render::render_clean(&report));
+    if !yes {
+        println!("Re-run with --yes to carry this out.");
+    }
+    let failed = report
+        .items
+        .iter()
+        .any(|i| matches!(i.outcome, Outcome::Error { .. }));
+    Ok(if failed {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    })
 }
 
 fn cmd_targets() -> Result<()> {

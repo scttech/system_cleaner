@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::ffi::OsStr;
 
 use super::*;
+use crate::plan::{DeleteMode, RebuildCost, Risk};
 use crate::safety::{Policy, Refusal};
 
 /// Fake locations inside a temp dir, so builders can be exercised on any machine.
@@ -10,6 +11,7 @@ fn fake(tmp: &Path) -> Locations {
     Locations {
         cache: home.join("cache"),
         local_data: home.join("local"),
+        data: home.join("roaming"),
         temp: tmp.join("tmp"),
         program_data: Some(tmp.join("ProgramData")),
         system_root: Some(tmp.join("Windows")),
@@ -70,13 +72,54 @@ fn builtin_targets_are_well_formed() {
         if t.needs_elevation {
             assert_eq!(t.risk, Risk::Advanced, "{}", t.id);
         }
-        // Permanent deletion is reserved for Safe caches and for emptying a trash bin.
+        // Permanent deletion is reserved for Safe caches, for emptying a trash bin, and for
+        // developer caches (pure, regenerable caches: Review because they are slow to
+        // rebuild, not because anything is lost).
         if t.mode == DeleteMode::PermanentCache && t.risk != Risk::Safe {
             assert!(
-                t.id.contains("trash") || t.id.contains("recycle") || t.needs_elevation,
+                t.id.contains("trash")
+                    || t.id.contains("recycle")
+                    || t.id.starts_with("dev.")
+                    || t.needs_elevation,
                 "{} deletes permanently but is not Safe",
                 t.id
             );
+        }
+    }
+}
+
+#[test]
+fn every_builtin_target_explains_its_impact() {
+    let tmp = tempfile::tempdir().unwrap();
+    for t in builtin(&fake(tmp.path())) {
+        let impact = t
+            .impact
+            .unwrap_or_else(|| panic!("{} has no impact note", t.id));
+        assert!(!impact.note.is_empty(), "{}", t.id);
+    }
+}
+
+#[test]
+fn developer_caches_are_present_and_never_preselected() {
+    let tmp = tempfile::tempdir().unwrap();
+    let targets = builtin(&fake(tmp.path()));
+    let dev: Vec<_> = targets
+        .iter()
+        .filter(|t| t.id.starts_with("dev."))
+        .collect();
+    assert!(
+        dev.len() >= 8,
+        "expected developer cache targets, got {}",
+        dev.len()
+    );
+    assert!(dev.iter().all(|t| t.risk == Risk::Review));
+    // Anything with a real rebuild cost must be Review or Advanced, never Safe.
+    for t in &targets {
+        if t.impact
+            .as_ref()
+            .is_some_and(|i| i.rebuild >= RebuildCost::Moderate)
+        {
+            assert_ne!(t.risk, Risk::Safe, "{} costs time to rebuild", t.id);
         }
     }
 }
@@ -95,6 +138,19 @@ fn builtin_roots_do_not_overlap_unless_excluded() {
             .join("Google/Chrome/User Data/Default/Cache/x"),
         loc.local_data
             .join("Mozilla/Firefox/Profiles/abc.default/cache2/x"),
+        loc.local_data.join("JetBrains/Rider2024.1/caches/x"),
+        loc.cache.join("JetBrains/Rider2024.1/caches/x"),
+        loc.cache.join("pip/x"),
+        loc.cache.join("yarn/x"),
+        loc.cache.join("go-build/x"),
+        loc.cache.join("ms-playwright/x"),
+        loc.cache.join("puppeteer/x"),
+        loc.cache.join("Yarn/x"),
+        loc.local_data.join("pip/Cache/x"),
+        loc.local_data.join("npm-cache/x"),
+        loc.home.join(".cargo/registry/cache/x"),
+        loc.home.join(".gradle/caches/x"),
+        loc.home.join(".npm/_cacache/x"),
     ] {
         crate::testutil::write_file(&p, 1);
     }

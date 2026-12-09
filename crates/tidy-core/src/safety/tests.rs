@@ -354,7 +354,11 @@ fn built_in_policy_protects_home_and_documents() {
         // An ancestor of home would sweep it away with it.
         if let Some(parent) = home.parent() {
             let key = platform::compare_key(parent);
-            assert_eq!(policy.check(&key), Err(Refusal::ContainsProtected));
+            // Either way it is refused; on Linux `/home` is itself a protected folder.
+            assert!(matches!(
+                policy.check(&key),
+                Err(Refusal::ContainsProtected | Refusal::Protected)
+            ));
         }
     }
     if let Some(docs) = dirs::document_dir() {

@@ -52,6 +52,17 @@ pub(crate) mod path_serde {
     }
 }
 
+/// A path that serializes losslessly (see [`path_serde`]). It is a transparent wrapper, so
+/// in JSON it is just a string (or `{"raw": [...]}`).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct PlanPath(#[serde(with = "path_serde")] pub PathBuf);
+
+impl From<PathBuf> for PlanPath {
+    fn from(p: PathBuf) -> Self {
+        Self(p)
+    }
+}
+
 /// Code units of `path` if it is not valid Unicode (see [`path_serde`]), else `None`.
 pub(crate) fn raw_units(path: &Path) -> Option<Vec<u32>> {
     path.to_str()
@@ -68,6 +79,31 @@ pub enum Risk {
     Review,
     /// Could affect behavior. Hidden unless enabled in Settings.
     Advanced,
+}
+
+/// How much effort it takes to get back what cleaning removed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RebuildCost {
+    /// Nothing to rebuild.
+    None,
+    /// Barely noticeable (a slightly slower first load).
+    Low,
+    /// Noticeable: re-downloads or rebuilds that take a while.
+    Moderate,
+    /// Significant: large downloads or long rebuilds; things may not work until done.
+    High,
+}
+
+/// What the user should expect after cleaning a category, in plain English.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Impact {
+    pub rebuild: RebuildCost,
+    pub note: String,
+    /// A stronger caution, shown prominently and always, for things that are not simply
+    /// regenerable (e.g. data that may be impossible to download again).
+    #[serde(default)]
+    pub warning: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,6 +131,9 @@ pub struct ScanCategory {
     pub description: String,
     pub risk: Risk,
     pub mode: DeleteMode,
+    /// What to expect after cleaning this category (rebuild time, side effects).
+    #[serde(default)]
+    pub impact: Option<Impact>,
     pub items: Vec<ScanItem>,
     /// Entries the scanner could not or would not count: unreadable, links, special files.
     #[serde(default)]
@@ -199,15 +238,55 @@ impl CleanPlan {
     pub fn total_bytes(&self) -> u64 {
         self.items.iter().map(|i| i.bytes).sum()
     }
+
+    /// The plan without any item of the given target.
+    #[must_use]
+    pub fn without_target(mut self, target_id: &str) -> Self {
+        self.items.retain(|i| i.target_id != target_id);
+        self
+    }
+
+    /// The plan without `path` or anything beneath it.
+    #[must_use]
+    pub fn without_path(mut self, path: &Path) -> Self {
+        self.items.retain(|i| !i.path.starts_with(path));
+        self
+    }
+
+    /// The plan plus every item of `target_id` from `scan` (e.g. to opt a Review category in).
+    #[must_use]
+    pub fn with_target_from(mut self, scan: &ScanResult, target_id: &str) -> Self {
+        let extra = Self::from_scan(scan, |c, _| c.target_id == target_id);
+        for item in extra.items {
+            if !self.items.iter().any(|i| i.path == item.path) {
+                self.items.push(item);
+            }
+        }
+        self
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum Outcome {
+    /// Removed (permanently or to the Trash).
     Done,
+    /// Dry run: every check passed and this would have been removed.
+    WouldClean,
+    /// Another program has it open (or the OS refused because it is locked).
     SkippedInUse,
-    RefusedBySafety { reason: String },
-    Error { message: String },
+    /// Already gone by the time we got to it.
+    Gone,
+    /// It no longer meets the target's rules (changed since the scan, or the plan was edited).
+    NoLongerEligible {
+        reason: String,
+    },
+    RefusedBySafety {
+        reason: String,
+    },
+    Error {
+        message: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -215,7 +294,11 @@ pub struct ItemReport {
     pub target_id: String,
     #[serde(with = "path_serde")]
     pub path: PathBuf,
+    /// Size at execution time.
     pub bytes: u64,
+    /// Space actually released. Equals `bytes` for `Done`; can be partial after an error.
+    #[serde(default)]
+    pub freed: u64,
     pub outcome: Outcome,
 }
 
@@ -223,22 +306,46 @@ pub struct ItemReport {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CleanReport {
     pub items: Vec<ItemReport>,
+    /// True if nothing was changed because this was a dry run.
+    #[serde(default)]
+    pub dry_run: bool,
+    /// True if the run stopped early because it was cancelled.
+    #[serde(default)]
+    pub cancelled: bool,
 }
 
 impl CleanReport {
+    /// Space actually released.
     pub fn freed_bytes(&self) -> u64 {
-        self.sum_where(|o| matches!(o, Outcome::Done))
+        self.items.iter().map(|i| i.freed).sum()
     }
 
+    /// Space a dry run says would be released.
+    pub fn would_free_bytes(&self) -> u64 {
+        self.sum_where(|o| matches!(o, Outcome::WouldClean))
+    }
+
+    /// Items that were not removed (and, for a dry run, would not be), with their size.
     pub fn skipped_bytes(&self) -> u64 {
-        self.sum_where(|o| !matches!(o, Outcome::Done))
+        self.sum_where(Self::is_skip)
     }
 
     pub fn skipped_count(&self) -> usize {
         self.items
             .iter()
-            .filter(|i| !matches!(i.outcome, Outcome::Done))
+            .filter(|i| Self::is_skip(&i.outcome))
             .count()
+    }
+
+    pub fn done_count(&self) -> usize {
+        self.items
+            .iter()
+            .filter(|i| matches!(i.outcome, Outcome::Done))
+            .count()
+    }
+
+    fn is_skip(o: &Outcome) -> bool {
+        !matches!(o, Outcome::Done | Outcome::WouldClean)
     }
 
     fn sum_where(&self, f: impl Fn(&Outcome) -> bool) -> u64 {
@@ -269,6 +376,7 @@ mod tests {
             description: String::new(),
             risk,
             mode: DeleteMode::Trash,
+            impact: None,
             items,
             skipped_entries: 0,
             refused_items: 0,
@@ -358,11 +466,69 @@ mod tests {
     }
 
     #[test]
+    fn dry_run_reports_would_free_not_freed() {
+        let report = CleanReport {
+            items: vec![ItemReport {
+                target_id: "t".into(),
+                path: "/p".into(),
+                bytes: 70,
+                freed: 0,
+                outcome: Outcome::WouldClean,
+            }],
+            dry_run: true,
+            cancelled: false,
+        };
+        assert_eq!(report.freed_bytes(), 0);
+        assert_eq!(report.would_free_bytes(), 70);
+        assert_eq!(report.skipped_count(), 0);
+    }
+
+    #[test]
+    fn partial_frees_count_only_what_was_released() {
+        let report = CleanReport {
+            items: vec![ItemReport {
+                target_id: "t".into(),
+                path: "/p".into(),
+                bytes: 100,
+                freed: 30,
+                outcome: Outcome::Error {
+                    message: "locked".into(),
+                },
+            }],
+            ..Default::default()
+        };
+        assert_eq!(report.freed_bytes(), 30);
+        assert_eq!(report.skipped_count(), 1);
+    }
+
+    #[test]
+    fn plan_selection_helpers() {
+        let s = scan();
+        let plan = CleanPlan::default_selection(&s);
+        // Opt a Review category in, drop a Safe one, drop a path.
+        let plan = plan.with_target_from(&s, "logs");
+        assert_eq!(plan.items.len(), 3);
+        let plan = plan.with_target_from(&s, "logs"); // idempotent
+        assert_eq!(plan.items.len(), 3);
+        let plan = plan.without_target("cache");
+        assert_eq!(plan.items.len(), 1);
+        let plan = CleanPlan::default_selection(&s).without_path(Path::new("/c/1"));
+        assert_eq!(plan.items.len(), 1);
+        assert_eq!(plan.items[0].path, PathBuf::from("/c/2"));
+        // A path prefix removes everything beneath it but not name-prefix lookalikes.
+        let plan = CleanPlan::default_selection(&s).without_path(Path::new("/c"));
+        assert!(plan.items.is_empty());
+        let plan = CleanPlan::default_selection(&s).without_path(Path::new("/c/"));
+        assert!(plan.items.is_empty());
+    }
+
+    #[test]
     fn report_totals_and_serialization() {
         let mk = |bytes, outcome| ItemReport {
             target_id: "t".into(),
             path: "/p".into(),
             bytes,
+            freed: if outcome == Outcome::Done { bytes } else { 0 },
             outcome,
         };
         let report = CleanReport {
@@ -376,10 +542,13 @@ mod tests {
                     },
                 ),
             ],
+            ..Default::default()
         };
         assert_eq!(report.freed_bytes(), 100);
         assert_eq!(report.skipped_bytes(), 50);
         assert_eq!(report.skipped_count(), 2);
+        assert_eq!(report.done_count(), 1);
+        assert_eq!(report.would_free_bytes(), 0);
         let json = serde_json::to_string(&report).unwrap();
         assert!(json.contains(r#""status":"refused_by_safety""#));
         assert_eq!(serde_json::from_str::<CleanReport>(&json).unwrap(), report);

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::inuse::InUse;
 use crate::plan::{DeleteMode, Risk};
+use crate::targets::devtools::{cargo_dirs, dev_targets, jetbrains_roots, DevLayout};
 use crate::targets::{
     browser_cache_target, chromium_roots, firefox_roots, Filter, Locations, Target, DAY,
 };
@@ -78,6 +79,33 @@ pub(crate) fn home_protected_subdirs() -> &'static [&'static str] {
 }
 
 const ERROR_SHARING_VIOLATION: i32 = 32;
+const ERROR_LOCK_VIOLATION: i32 = 33;
+
+pub(crate) fn remove_file(path: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            let mut perms = std::fs::metadata(path)?.permissions();
+            if !perms.readonly() {
+                return Err(e);
+            }
+            // Windows only: here "readonly" is just the read-only attribute. The Unix
+            // concern behind this lint (making a file world-writable) does not apply.
+            #[allow(clippy::permissions_set_readonly_false)]
+            perms.set_readonly(false);
+            std::fs::set_permissions(path, perms)?;
+            std::fs::remove_file(path)
+        }
+        other => other,
+    }
+}
+
+/// Sharing and lock violations: another process has the file open.
+pub(crate) fn is_lock_error(e: &std::io::Error) -> bool {
+    matches!(
+        e.raw_os_error(),
+        Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION)
+    )
+}
 
 pub(crate) fn os_str_to_units(s: &OsStr) -> Vec<u32> {
     s.encode_wide().map(u32::from).collect()
@@ -247,5 +275,19 @@ pub(crate) fn targets(loc: &Locations) -> Vec<Target> {
             .needs_elevation(),
         );
     }
+    t.extend(dev_targets(DevLayout {
+        npm: vec![local.join("npm-cache"), loc.data.join("npm-cache")],
+        yarn: vec![local.join("Yarn/Cache")],
+        pip: vec![local.join("pip/Cache")],
+        cargo: cargo_dirs(&loc.home),
+        gradle: vec![loc.home.join(".gradle/caches")],
+        go_build: vec![local.join("go-build")],
+        nuget_http: vec![local.join("NuGet/v3-cache")],
+        jetbrains: jetbrains_roots(&local.join("JetBrains")),
+        playwright: vec![local.join("ms-playwright")],
+        puppeteer: vec![loc.home.join(".cache/puppeteer")],
+        maven: vec![loc.home.join(".m2/repository")],
+        pnpm: vec![local.join("pnpm/store")],
+    }));
     t
 }

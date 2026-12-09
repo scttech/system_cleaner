@@ -3,10 +3,12 @@ use std::path::{Path, PathBuf};
 use crate::inuse::InUse;
 
 use crate::plan::{DeleteMode, Risk};
+use crate::targets::devtools::{cargo_dirs, dev_targets, jetbrains_roots, DevLayout};
 use crate::targets::{browser_cache_target, chromium_roots, firefox_roots, Locations, Target, DAY};
 
 pub(crate) use super::unix::{
-    crosses_mount, is_link, os_str_to_units, units_to_os_string, OwnerCheck,
+    crosses_mount, is_link, is_lock_error, os_str_to_units, remove_file, units_to_os_string,
+    OwnerCheck,
 };
 
 /// macOS volumes are case-insensitive by default, so fold case when comparing.
@@ -60,7 +62,7 @@ pub(crate) fn targets(loc: &Locations) -> Vec<Target> {
     let firefox = cache.join("Firefox/Profiles");
     let chrome_dirs = ["Cache", "Code Cache", "GPUCache"];
 
-    vec![
+    let mut t = vec![
         Target::new(
             "mac.caches",
             "User caches",
@@ -73,6 +75,11 @@ pub(crate) fn targets(loc: &Locations) -> Vec<Target> {
             cache.join("Google"),
             cache.join("BraveSoftware"),
             cache.join("Firefox"),
+            cache.join("Yarn"),
+            cache.join("pip"),
+            cache.join("go-build"),
+            cache.join("JetBrains"),
+            cache.join("ms-playwright"),
         ])
         .with_min_age(7 * DAY),
         browser_cache_target(
@@ -115,7 +122,22 @@ pub(crate) fn targets(loc: &Locations) -> Vec<Target> {
             DeleteMode::PermanentCache,
         )
         .with_roots([loc.home.join(".Trash")]),
-    ]
+    ];
+    t.extend(dev_targets(DevLayout {
+        npm: vec![loc.home.join(".npm/_cacache")],
+        yarn: vec![cache.join("Yarn")],
+        pip: vec![cache.join("pip")],
+        cargo: cargo_dirs(&loc.home),
+        gradle: vec![loc.home.join(".gradle/caches")],
+        go_build: vec![cache.join("go-build")],
+        nuget_http: vec![loc.home.join(".local/share/NuGet/v3-cache")],
+        jetbrains: jetbrains_roots(&cache.join("JetBrains")),
+        playwright: vec![cache.join("ms-playwright")],
+        puppeteer: vec![loc.home.join(".cache/puppeteer")],
+        maven: vec![loc.home.join(".m2/repository")],
+        pnpm: vec![loc.home.join("Library/pnpm/store")],
+    }));
+    t
 }
 
 /// macOS has no cheap, dependency-free way to list open files, so this reports `Unknown`.

@@ -25,9 +25,11 @@ impl Policy {
         Self::default()
     }
 
-    /// Built-in protections for the current OS and user: system directories, the home
-    /// directory, credential folders, and the user's document-style folders.
-    pub fn for_current_os() -> Self {
+    /// Protections for a search the user points at folders of their own choosing (duplicate
+    /// finding): system directories and credential folders stay protected, but the home
+    /// directory and document-style folders do not, because the user may select them as
+    /// roots on purpose. Only files are ever candidates there, never directories.
+    pub fn for_selected_roots() -> Self {
         let mut p = Self::empty();
         for t in platform::system_protected_trees() {
             p.add_tree(&t);
@@ -36,10 +38,20 @@ impl Policy {
             p.add_exact(&e);
         }
         if let Some(home) = dirs::home_dir() {
-            p.add_exact(&home);
             for sub in platform::home_protected_subdirs() {
                 p.add_tree(&home.join(sub));
             }
+        }
+        p
+    }
+
+    /// Built-in protections for the current OS and user: system directories, the home
+    /// directory, credential folders, and the user's document-style folders. Used for junk
+    /// cleanup, where none of those are ever candidates.
+    pub fn for_current_os() -> Self {
+        let mut p = Self::for_selected_roots();
+        if let Some(home) = dirs::home_dir() {
+            p.add_exact(&home);
         }
         // Downloads is intentionally absent: it is a "Review" cleanup target.
         for dir in [

@@ -5,10 +5,12 @@ use std::path::{Path, PathBuf};
 use crate::inuse::InUse;
 
 use crate::plan::{DeleteMode, Risk};
+use crate::targets::devtools::{cargo_dirs, dev_targets, jetbrains_roots, DevLayout};
 use crate::targets::{browser_cache_target, chromium_roots, firefox_roots, Locations, Target, DAY};
 
 pub(crate) use super::unix::{
-    crosses_mount, is_link, os_str_to_units, units_to_os_string, OwnerCheck,
+    crosses_mount, is_link, is_lock_error, os_str_to_units, remove_file, units_to_os_string,
+    OwnerCheck,
 };
 
 pub(crate) fn normalize_separators(p: PathBuf) -> PathBuf {
@@ -46,7 +48,7 @@ pub(crate) fn targets(loc: &Locations) -> Vec<Target> {
     let chrome_dirs = ["Cache", "Code Cache", "GPUCache"];
     let trash = loc.home.join(".local/share/Trash");
 
-    vec![
+    let mut t = vec![
         Target::new(
             "linux.cache",
             "User cache",
@@ -60,6 +62,12 @@ pub(crate) fn targets(loc: &Locations) -> Vec<Target> {
             cache.join("chromium"),
             cache.join("BraveSoftware"),
             cache.join("mozilla"),
+            cache.join("pip"),
+            cache.join("yarn"),
+            cache.join("go-build"),
+            cache.join("JetBrains"),
+            cache.join("ms-playwright"),
+            cache.join("puppeteer"),
         ])
         .with_min_age(7 * DAY),
         browser_cache_target(
@@ -100,7 +108,22 @@ pub(crate) fn targets(loc: &Locations) -> Vec<Target> {
             DeleteMode::PermanentCache,
         )
         .with_roots([trash.join("files"), trash.join("info")]),
-    ]
+    ];
+    t.extend(dev_targets(DevLayout {
+        npm: vec![loc.home.join(".npm/_cacache")],
+        yarn: vec![cache.join("yarn")],
+        pip: vec![cache.join("pip")],
+        cargo: cargo_dirs(&loc.home),
+        gradle: vec![loc.home.join(".gradle/caches")],
+        go_build: vec![cache.join("go-build")],
+        nuget_http: vec![loc.home.join(".local/share/NuGet/v3-cache")],
+        jetbrains: jetbrains_roots(&cache.join("JetBrains")),
+        playwright: vec![cache.join("ms-playwright")],
+        puppeteer: vec![cache.join("puppeteer")],
+        maven: vec![loc.home.join(".m2/repository")],
+        pnpm: vec![loc.home.join(".local/share/pnpm/store")],
+    }));
+    t
 }
 
 /// A snapshot of the files held open by processes we are allowed to inspect.

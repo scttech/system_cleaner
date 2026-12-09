@@ -14,7 +14,11 @@
 ┌───────────────▼──────────────────────┐
 │ crates/tidy-core                     │  all logic; UI-agnostic; testable
 │  ├─ safety     (path policy)         │
-│  ├─ junk       (targets, scan, clean)│
+│  ├─ targets    (what to look for)    │
+│  ├─ scan       (read-only walk)      │
+│  ├─ clean      (the executor)        │
+│  ├─ inuse      (open-file detection) │
+│  ├─ insights   (read-only reports)   │
 │  ├─ dupes      (find + resolve)      │
 │  ├─ startup    (per-OS backends)     │
 │  ├─ plan       (data model)          │
@@ -65,12 +69,19 @@ Scan  ->  ScanResult  ->  (user review/selection)  ->  CleanPlan  ->  Execute  -
 - Progress reported via a callback or channel (`ProgressSink` trait) so CLI and Tauri can both consume it.
 - Cancellation via an `AtomicBool` / cancellation token checked in loops.
 
+### clean (executor)
+The only code that removes anything. Per planned item, in order: known target that does not need elevation; `safety::authorize` against the target's *validated* roots; re-validation against the target's current rules (`scan::check_item`: age, filter, excludes, owner, links, readability, in-use); only then the `Disposer`, which accepts nothing but an `AuthorizedPath`. `OsDisposer` deletes (read-only files on Windows are made writable first) or uses the OS Trash. Dry-run is the default (`ExecOptions::default()`), and a dry run writes nothing, not even the audit folder. Every outcome of a real run is audited, and if the audit log cannot be written the run stops. Outcomes: `Done`, `WouldClean`, `SkippedInUse` (also used when the OS reports a lock), `Gone`, `NoLongerEligible`, `RefusedBySafety`, `Error`. After a failed directory removal, `freed` reports only what actually went. Execution must use the same age settings as the scan, or items may no longer qualify (the plan deliberately does not carry them). Tests use a `Recorder` disposer, so none touch the real Trash.
+
+### insights (read-only)
+`insights::memory` (via `sysinfo`) turns a snapshot into memory pressure plus the top programs grouped by name, with a plain verdict. `insights::registry` (Windows, via `winreg`, `KEY_READ` only) lists Uninstall, App Paths and Run/RunOnce entries that point to an absolute path the OS says is *not found* (permission-denied is never "missing"), with a size estimate. Bare command names and MSI uninstall strings are not judged. `insights::shortcuts` parses `.lnk` files (pure parser, Desktop/Start Menu/Recent) and lists those whose plain local target is *not found*; anything it cannot read reliably is "not judged". These report only; Tidy does not modify the registry, delete shortcuts or stop processes.
+
+### Impact
+Each `Target` may carry an `Impact` (`RebuildCost` none/low/moderate/high plus a note). Default notes for built-in targets live in `targets/impact.rs`; developer caches carry their own. Anything with a Moderate or higher rebuild cost must not be `Safe` (enforced by a test), so it is never pre-selected.
+
 ### dupes
-1. Walk the roots and group by file size, dropping singletons.
-2. Hash the first and last N KB (e.g. 4 KB each) and regroup.
-3. Full BLAKE3 hash on the survivors and regroup.
-- Skip hardlinks to the same file (device and inode, or file ID on Windows).
-- Resolution: user chooses what to remove, with at least one kept per group enforced in core, not just the UI. Removal goes to Trash.
+`dupes::find` is read-only. Pipeline: walk the roots (links never followed; protected folders and a default list of cache/system/VCS folder names are skipped below a root), group by size, collapse hard links (`same_file::Handle`; they share storage so are not duplicates), hash the first and last 4 KiB with BLAKE3 and regroup, then full BLAKE3 on the survivors. Only equal full hashes are reported, so a group is always byte-identical. Parallel (rayon), cancellable, progress phases `dupes:size|partial|full`. Uses `Policy::for_selected_roots()`: the system and credential protections apply, but the user's own folders are searchable because the user chose them.
+
+Resolution (`dupes::resolve`) never picks files by itself: `plan_from_selection` takes an explicit list, `plan_from_suggestion` applies a `KeepStrategy` only when called. `DupePlan::validate` enforces at least one kept and one removed copy per group, no overlaps or repeats. `DupeExecutor` (dry run by default, Trash only, audited like `clean`) trusts nothing in the plan: a kept copy must still exist with the same size and full hash, otherwise every removal in the group is blocked; each removal must authorize inside the searched roots, still match size and hash, not be a hard link to a kept copy, and not be in use.
 
 ### startup (trait per OS)
 ```rust
@@ -111,6 +122,8 @@ Events: `progress { op_id, phase, done, total, current_path }`, `finished { op_i
 - `tracing` for logs; file appender in the app-data dir. Do not log file contents.
 
 ## Testing strategy
+A disposable Linux container (`docker/Dockerfile`, `scripts/e2e-linux.sh`) runs the full suite as a normal user and then a real clean against a synthetic home, including a tampered plan that must be refused. The script refuses to run outside a container.
+
 - Unit: safety rules (heavy emphasis), target definitions, hashing pipeline.
 - Integration: temp-dir fixtures through the full scan, plan, execute flow.
 - Property tests (`proptest`) for path authorization edge cases.

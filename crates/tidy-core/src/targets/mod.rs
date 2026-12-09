@@ -8,10 +8,12 @@ use std::time::Duration;
 
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 
-use crate::plan::{DeleteMode, Risk};
+use crate::plan::{DeleteMode, Impact, RebuildCost, Risk};
 use crate::platform;
 
 mod browsers;
+pub(crate) mod devtools;
+mod impact;
 pub(crate) use browsers::{browser_cache_target, chromium_roots, firefox_roots};
 
 pub(crate) const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -26,6 +28,8 @@ pub struct Locations {
     /// Per-user, machine-local data (`~/.local/share`, `~/Library/Application Support`,
     /// `%LOCALAPPDATA%`).
     pub local_data: PathBuf,
+    /// Per-user roaming data (`%APPDATA%` on Windows).
+    pub data: PathBuf,
     pub temp: PathBuf,
     pub program_data: Option<PathBuf>,
     pub system_root: Option<PathBuf>,
@@ -41,6 +45,7 @@ impl Locations {
         Some(Self {
             cache: dirs::cache_dir()?,
             local_data: dirs::data_local_dir()?,
+            data: dirs::data_dir()?,
             temp: std::env::temp_dir(),
             program_data: env_path("ProgramData").filter(|_| on_windows),
             system_root: env_path("SystemRoot").filter(|_| on_windows),
@@ -112,6 +117,8 @@ pub struct Target {
     pub min_age: Option<Duration>,
     /// Only count entries owned by the current user (shared directories such as `/tmp`).
     pub owner_only: bool,
+    /// What to expect after cleaning (rebuild cost and side effects).
+    pub impact: Option<Impact>,
     /// Needs administrator rights. Defined for completeness; v1 never scans these.
     pub needs_elevation: bool,
 }
@@ -135,6 +142,7 @@ impl Target {
             filter: Filter::any(),
             min_age: None,
             owner_only: false,
+            impact: None,
             needs_elevation: false,
         }
     }
@@ -165,6 +173,23 @@ impl Target {
         self
     }
 
+    pub fn with_impact(mut self, rebuild: RebuildCost, note: impl Into<String>) -> Self {
+        self.impact = Some(Impact {
+            rebuild,
+            note: note.into(),
+            warning: None,
+        });
+        self
+    }
+
+    /// Adds a prominent warning to this target's impact (call after `with_impact`).
+    pub fn with_warning(mut self, warning: impl Into<String>) -> Self {
+        if let Some(impact) = &mut self.impact {
+            impact.warning = Some(warning.into());
+        }
+        self
+    }
+
     pub fn owner_only(mut self) -> Self {
         self.owner_only = true;
         self
@@ -178,7 +203,13 @@ impl Target {
 
 /// The built-in targets for the current OS.
 pub fn builtin(loc: &Locations) -> Vec<Target> {
-    platform::builtin_targets(loc)
+    let mut targets = platform::builtin_targets(loc);
+    for t in &mut targets {
+        if t.impact.is_none() {
+            t.impact = impact::lookup(&t.id);
+        }
+    }
+    targets
 }
 
 #[cfg(test)]

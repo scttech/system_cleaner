@@ -20,3 +20,8 @@ dirs = "6"
 time = { version = "0.3", features = ["formatting"] }
 rayon = "1"
 globset = "0.4"
+trash = "5"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+winreg = "0.56"
+blake3 = { version = "1", features = ["pure"] }
+same-file = "1"

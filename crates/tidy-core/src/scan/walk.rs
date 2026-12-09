@@ -13,7 +13,7 @@ use std::time::{Duration, SystemTime};
 
 use rayon::prelude::*;
 
-use super::{unix_secs, CancelToken, Progress, ProgressSink};
+use super::{unix_secs, CancelToken, Eligibility, Progress, ProgressSink};
 use crate::inuse::{InUse, InUseChecker};
 use crate::plan::ScanItem;
 use crate::platform::{self, OwnerCheck};
@@ -144,6 +144,27 @@ impl<'a> Walker<'a> {
         self.report(path);
     }
 
+    /// Applies exactly the rules a scan applies, to one path.
+    pub(super) fn check_path(&self, path: &Path) -> Eligibility {
+        let md = match fs::symlink_metadata(path) {
+            Ok(md) => md,
+            Err(e) => return Eligibility::No(format!("cannot inspect it: {e}")),
+        };
+        if self.is_under_excluded(path) {
+            return Eligibility::No("it belongs to another cleanup category".into());
+        }
+        let node = self.visit(path.to_path_buf(), &md);
+        if node.full && node.files > 0 {
+            Eligibility::Eligible { bytes: node.bytes }
+        } else if self.in_use_files() > 0 {
+            Eligibility::InUse
+        } else {
+            Eligibility::No(
+                "it no longer qualifies: too new, not a matching file, changed since the scan, or contains links or unreadable items".into(),
+            )
+        }
+    }
+
     /// Candidate items beneath `root`. The root itself is never an item.
     pub(super) fn scan_root(&self, root: &Path) -> Vec<ScanItem> {
         let (children, _incomplete) = self.children(root);
@@ -223,6 +244,11 @@ impl<'a> Walker<'a> {
         // Sockets, FIFOs, devices and the like.
         self.skip();
         Node::blocked(path)
+    }
+
+    fn is_under_excluded(&self, path: &Path) -> bool {
+        let key = platform::compare_key(path);
+        self.exclude_keys.iter().any(|x| key.starts_with(x))
     }
 
     fn is_excluded(&self, path: &Path) -> bool {
