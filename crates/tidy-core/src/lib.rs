@@ -1,5 +1,10 @@
 //! Tidy core: all cleanup logic. Must never depend on Tauri or any UI crate.
 
+pub mod audit;
+pub mod plan;
+mod platform;
+pub mod safety;
+
 /// Crate version, for display in the CLI and GUI.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 

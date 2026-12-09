@@ -21,14 +21,14 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
 - [x] Decide logging/tracing approach: `tracing` in core, `tracing-subscriber` in CLI, file appender added with the GUI
 
 ## Phase 1: Core scaffolding and safety layer (no deletions yet)
-- [ ] `safety` module
-  - [ ] Protected-path list (system dirs, home root, Documents/Pictures/etc.), per OS
-  - [ ] Canonicalize paths; refuse anything outside the allow-list root
-  - [ ] Symlink policy: never follow out of a target root
-  - [ ] Unit tests for path-escape attempts (`..`, symlinks, junctions on Windows)
-- [ ] `plan` model: `ScanResult` to `CleanPlan` to `CleanReport` (serde-serializable)
-- [ ] Audit log writer (append-only JSONL: timestamp, action, path, bytes, outcome)
-- [ ] Dry-run is the *only* mode at this stage
+- [x] `safety` module
+  - [x] Protected-path list (system dirs, home root, Documents/Pictures/etc.), per OS
+  - [x] Canonicalize paths; refuse anything outside the allow-list root
+  - [x] Symlink policy: never follow out of a target root
+  - [x] Unit tests for path-escape attempts (`..`, symlinks, junctions on Windows) (Unix/macOS code type-checks and lints clean, but its tests have only been run on Windows so far; CI will cover them)
+- [x] `plan` model: `ScanResult` to `CleanPlan` to `CleanReport` (serde-serializable)
+- [x] Audit log writer (append-only JSONL: timestamp, action, path, bytes, outcome)
+- [x] Dry-run is the *only* mode at this stage (no executor exists yet)
 
 ## Phase 2: Junk scanner (read-only)
 - [ ] Target definition format (Rust structs or TOML): id, label, description, risk level, per-OS paths, glob filters, min-age

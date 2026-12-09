@@ -46,8 +46,11 @@ Scan  ->  ScanResult  ->  (user review/selection)  ->  CleanPlan  ->  Execute  -
 ### safety
 - Single choke point: `fn authorize(path, intent) -> Result<AuthorizedPath, Refusal>`.
 - The executor only accepts `AuthorizedPath`, a type that can only be constructed by `authorize`. This makes it a compile-time guarantee that nothing is deleted without a safety check.
-- Checks: canonicalize, must be under an allow-listed root for the chosen target, must not be under a protected path, no symlink/junction escape, not a mount point or drive root.
-- Protected paths are per-OS constants plus user-configured exclusions.
+- Checks, in order: absolute path with no `..` (checked on the text, since Windows verbatim paths treat `..` as a name); not a symlink, junction or reparse point (links are refused, never followed); canonical path strictly inside an allow-listed root (the root itself is refused); not inside a protected tree, not a protected directory, and not an ancestor of one; not a mount point or drive root.
+- `Policy` holds the protected paths. *Tree* entries protect a directory and everything under it; *exact* entries (home, `/home`) protect only that directory. Defaults are per-OS constants in `platform/` plus the user's Documents/Pictures/Desktop/Videos/Music folders and credential directories (`.ssh`, `.gnupg`, `.aws`). User exclusions are added as trees.
+- A root is rejected (`BadRoot`) if it is itself protected or is a filesystem root. A root that merely contains a protected subtree is allowed, and that subtree stays protected.
+- Comparisons use `platform::compare_key` (strips `\\?\`, folds case on Windows and macOS).
+- `authorize` returns the resolved canonical path; the executor must act on that, not on the caller's input.
 
 ### junk
 - Targets are declarative: id, label, description, risk (`Safe | Review | Advanced`), per-OS root paths, optional glob filters, minimum file age, and delete mode (`PermanentCache | Trash`).

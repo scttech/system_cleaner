@@ -1,0 +1,39 @@
+//! OS-specific behavior. Everything OS-dependent lives in the cfg-gated modules below;
+//! shared logic elsewhere stays OS-agnostic.
+
+#[cfg(target_os = "windows")]
+mod windows;
+#[cfg(target_os = "windows")]
+use self::windows as os;
+
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+use self::macos as os;
+
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use self::linux as os;
+
+#[cfg(unix)]
+mod unix;
+
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+compile_error!("Tidy supports only Windows, macOS and Linux");
+
+/// Normalizes a path for comparison: strips Windows verbatim prefixes and folds case
+/// where the OS filesystem is typically case-insensitive. Folding can only make the
+/// protected-path checks match more often, never less.
+pub(crate) use os::compare_key;
+/// True if `path` is on a different filesystem than its parent (a mount point).
+/// Fails closed: returns true when it cannot tell.
+pub(crate) use os::crosses_mount;
+/// Sensitive directories relative to the user's home, protected with everything beneath.
+pub(crate) use os::home_protected_subdirs;
+/// True if the metadata describes a symlink, junction or other reparse point.
+pub(crate) use os::is_link;
+/// Directories that are protected only as themselves (their contents are judged separately).
+pub(crate) use os::system_protected_exact;
+/// System directories that are never touched, including everything beneath them.
+pub(crate) use os::system_protected_trees;
