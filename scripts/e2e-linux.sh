@@ -75,4 +75,16 @@ exists "$HOME/dupes/unique.bin"
 # Moved to the Trash, not destroyed.
 find "$HOME/.local/share/Trash/files" -name 'video-copy*' | grep -q . || fail "duplicate not in Trash"
 
+# --- startup entries: disable/enable only ---------------------------------------------------
+mkdir -p "$HOME/.config/autostart"
+printf '[Desktop Entry]\nType=Application\nName=Demo\nExec=/bin/true\n' > "$HOME/.config/autostart/demo.desktop"
+"$TIDY" startup list | grep -q "autostart:demo.desktop" || fail "startup entry not listed"
+"$TIDY" startup disable autostart:demo.desktop > /dev/null
+grep -q "Hidden=true" "$HOME/.config/autostart/demo.desktop" || fail "entry not disabled"
+exists "$HOME/.config/autostart/demo.desktop"   # disabled, never deleted
+"$TIDY" startup enable autostart:demo.desktop > /dev/null
+grep -q "Hidden=false" "$HOME/.config/autostart/demo.desktop" || fail "entry not re-enabled"
+if "$TIDY" startup disable "autostart:../../Documents/thesis.txt" 2>/dev/null; then fail "path-escaping id accepted"; fi
+exists "$HOME/Documents/thesis.txt"
+
 echo "E2E OK: real clean removed only what it should; protected, new, Review and unique files were left alone."

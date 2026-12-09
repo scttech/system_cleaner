@@ -19,6 +19,7 @@ trash.workspace = true
 sysinfo.workspace = true
 blake3.workspace = true
 same-file.workspace = true
+plist.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 winreg.workspace = true

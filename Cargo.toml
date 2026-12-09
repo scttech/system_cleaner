@@ -25,3 +25,4 @@ sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 winreg = "0.56"
 blake3 = { version = "1", features = ["pure"] }
 same-file = "1"
+plist = "1"

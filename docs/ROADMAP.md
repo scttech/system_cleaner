@@ -66,12 +66,12 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
 - [x] Benchmarks on large trees: `#[ignore]`d `large_tree_benchmark` test (run with `--ignored --nocapture`)
 
 ## Phase 5: Startup manager
-- [ ] Common `StartupEntry` model: id, name, command, source, enabled, publisher (if known), impact (if known)
-- [ ] Windows: HKCU/HKLM Run and RunOnce (read HKLM, write HKCU only), Startup folder, StartupApproved toggle for disable, scheduled tasks (read-only at first)
-- [ ] macOS: `~/Library/LaunchAgents` (disable via `launchctl` or moving plist), login items
-- [ ] Linux: `~/.config/autostart/*.desktop` (set `Hidden=true`), systemd `--user` units
-- [ ] **Disable/enable only. Never delete entries.**
-- [ ] CLI: `tidy startup list|disable|enable`
+- [x] Common `StartupEntry` model: id, name, command, source, scope, location, enabled, can_toggle. Publisher and impact are not done (no reliable source without reading file version info or telemetry)
+- [x] Windows: HKCU/HKLM `Run` and the Startup folders (user and common) are listed; HKLM and common entries are read-only. Disable/enable writes only the per-user `StartupApproved` value (the flag Task Manager uses) and never touches the `Run` values or files. Not done: `RunOnce`, scheduled tasks
+- [x] macOS: `~/Library/LaunchAgents` (disable renames `x.plist` to `x.plist.disabled`, never overwrites; `launchctl` is not used because it cannot be tested here). Not done: login items; compile-checked only, never run on a Mac
+- [x] Linux: `~/.config/autostart/*.desktop` (`Hidden=true`); machine-wide entries from `XDG_CONFIG_DIRS` are disabled with a user-level override and the system file is never edited. Not done: systemd `--user` units
+- [x] **Disable/enable only. Never delete entries.** The `StartupBackend` trait has no delete method; ids are validated so they cannot name a path outside the startup folder; every change (and refusal) is audited
+- [x] CLI: `tidy startup list [--json]`, `tidy startup disable <id>`, `tidy startup enable <id>`
 
 ## Phase 6: Tauri GUI
 - [ ] Scaffold Tauri 2 + Svelte + TS app wrapping `tidy-core`

@@ -9,7 +9,7 @@ Cross-platform (Windows, macOS, Linux) system cleanup utility. Rust core (`tidy-
 - **Safety first.** Never write code that deletes or modifies user files without going through `safety::authorize` and the `AuthorizedPath` type. Do not add bypasses, "force" flags, or shortcuts.
 - **Never run destructive code against real user directories**, including this machine's home, temp, or cache folders. Tests use temp-dir fixtures only (`tempfile` crate). Scans (read-only) against real paths are fine; clean/delete runs are not, unless the user explicitly asks.
 - `tidy-core` must not depend on Tauri or any UI crate.
-- No registry cleaning, no RAM "optimizers", no auto-uninstall, no deleting startup entries (disable/enable only). Read-only reports about the registry and processes (`insights`) are allowed; never write to the registry or stop a process.
+- No registry cleaning, no RAM "optimizers", no auto-uninstall, no deleting startup entries (disable/enable only). Read-only reports about the registry and processes (`insights`) are allowed; never write to the registry or stop a process. The single exception is the startup manager's per-user `StartupApproved` toggle (HKCU), the same flag Task Manager uses; it never writes `Run` values or deletes anything.
 - User-level only. No elevation in v1.
 - No telemetry. No network calls besides the optional update check.
 
@@ -30,6 +30,7 @@ cargo fmt --all
 cargo run -p tidy-cli -- scan --json
 cargo run -p tidy-cli -- targets
 cargo run -p tidy-cli -- insights
+cargo run -p tidy-cli -- startup list   # disable/enable <id> change real startup entries: do not run against this machine while developing
 cargo run -p tidy-cli -- dupes <PATH>... [--keep oldest --save-plan dupes.json]   # then: dupes-clean --plan dupes.json (dry run; --yes to act)
 # Real-clean verification in a disposable Linux container (never on the host):
 docker build -f docker/Dockerfile -t tidy-e2e . && docker run --rm tidy-e2e

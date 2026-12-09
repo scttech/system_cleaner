@@ -90,9 +90,10 @@ trait StartupBackend {
     fn set_enabled(&self, id: &EntryId, enabled: bool) -> Result<()>;
 }
 ```
-- Windows: registry (`windows` / `winreg`), Startup folder, StartupApproved keys; HKLM is read-only without elevation.
-- macOS: LaunchAgents plists; login items.
-- Linux: `.desktop` autostart files (`Hidden=true` to disable); systemd user units.
+- Windows: `Run` keys and Startup folders are read; disabling writes only HKCU `StartupApproved` (12-byte value, `0x02` enabled / `0x03` disabled + FILETIME). HKLM and common-folder entries are read-only. Format helpers are pure and unit tested; a real-registry test is `#[ignore]`d and uses a throwaway HKCU key.
+- macOS: user LaunchAgents; disable is a no-clobber rename to `.plist.disabled`.
+- Linux: XDG `.desktop` files (`Hidden=true`); system entries get a user override.
+- `startup::apply` looks the entry up, refuses read-only or unknown ids, skips no-ops, and audits every outcome (`Enable`/`Disable` actions).
 - No `delete` method exists on the trait, by design.
 
 ### audit

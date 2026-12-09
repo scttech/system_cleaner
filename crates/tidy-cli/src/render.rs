@@ -406,6 +406,47 @@ pub fn render_insights(
     out
 }
 
+/// Renders startup entries as a table. Disabled entries are marked, machine-wide ones noted.
+pub fn render_startup(entries: &[tidy_core::startup::StartupEntry]) -> String {
+    use tidy_core::startup::Scope;
+    let mut out = String::new();
+    if entries.is_empty() {
+        let _ = writeln!(out, "No startup entries found.");
+        return out;
+    }
+    let on = entries.iter().filter(|e| e.enabled).count();
+    let _ = writeln!(
+        out,
+        "{} startup entries: {on} enabled, {} disabled.\n",
+        entries.len(),
+        entries.len() - on
+    );
+    for e in entries {
+        let note = match (e.scope, e.can_toggle) {
+            (Scope::Machine, false) => "  (all users; read-only here)",
+            (Scope::Machine, true) => "  (all users)",
+            _ => "",
+        };
+        let _ = writeln!(
+            out,
+            "[{}] {}{note}\n      id: {}\n      runs: {}",
+            if e.enabled { "on " } else { "off" },
+            e.name,
+            e.id,
+            if e.command.is_empty() {
+                "(unknown)"
+            } else {
+                &e.command
+            }
+        );
+    }
+    let _ = writeln!(
+        out,
+        "\nDisable with `tidy startup disable <id>`; undo with `tidy startup enable <id>`. Tidy never deletes entries."
+    );
+    out
+}
+
 /// Renders the target list: id, risk, default minimum age, label.
 pub fn render_targets(targets: &[Target]) -> String {
     let id_w = targets.iter().map(|t| t.id.len()).max().unwrap_or(0).max(2);

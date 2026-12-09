@@ -9,6 +9,7 @@ pub mod plan;
 mod platform;
 pub mod safety;
 pub mod scan;
+pub mod startup;
 pub mod targets;
 #[cfg(test)]
 mod testutil;

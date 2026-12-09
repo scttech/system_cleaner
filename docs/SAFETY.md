@@ -17,6 +17,7 @@ This document defines Tidy's safety model and the legal notice shown to users.
 13. **Dry-run is the default.** `tidy clean` changes nothing unless `--yes` is given.
 14. **Say what it costs.** Categories that are slow to rebuild (developer caches, IDE indexes, downloaded browsers) show their rebuild cost and are never pre-selected.
 15. **Report, don't "fix", what is not ours.** Tidy only reads the registry and process list (`insights`); it never modifies them. The same goes for shortcuts: broken ones are listed, never deleted.
+17. **Startup entries are switched, never removed.** The only registry write Tidy makes is the per-user `StartupApproved` flag for an entry (what Task Manager does). Machine-wide entries are read-only, ids cannot name paths outside the startup folders, and every change is audited and reversible.
 16. **Duplicates: you choose, and one copy always stays.** Tidy never picks duplicates to remove on its own. Before a copy goes to the Trash (never permanent deletion) the executor re-checks that a kept copy still exists with identical content and that the copy is still identical to it; hard links, changed files and files outside the searched folders are left alone.
 11. **Audit log** of every action, viewable by the user.
 12. **User-level only.** No admin/root operations in v1.
