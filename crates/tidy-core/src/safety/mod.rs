@@ -133,14 +133,32 @@ fn check(path: &Path, intent: &Intent<'_>, policy: &Policy) -> Result<PathBuf, R
     let resolved = fs::canonicalize(path).map_err(io_refusal)?;
     let key = platform::compare_key(&resolved);
 
+    // An unusable root (missing, unreadable, protected, a filesystem root) is ignored:
+    // dropping a root can only shrink the allow-list. Only if *no* root is usable do we
+    // report why.
     let mut inside = false;
     let mut is_root = false;
+    let mut usable = 0;
+    let mut first_bad = None;
     for root in intent.roots {
-        let root_key = root_key(root, policy)?;
-        if key == root_key {
-            is_root = true;
-        } else if key.starts_with(&root_key) {
-            inside = true;
+        match root_key(root, policy) {
+            Ok(root_key) => {
+                usable += 1;
+                if key == root_key {
+                    is_root = true;
+                } else if key.starts_with(&root_key) {
+                    inside = true;
+                }
+            }
+            Err(bad) => {
+                tracing::debug!(root = %root.display(), reason = %bad, "ignoring unusable root");
+                first_bad.get_or_insert(bad);
+            }
+        }
+    }
+    if usable == 0 {
+        if let Some(bad) = first_bad {
+            return Err(bad);
         }
     }
     if !inside {
@@ -157,6 +175,12 @@ fn check(path: &Path, intent: &Intent<'_>, policy: &Policy) -> Result<PathBuf, R
         return Err(Refusal::MountPoint);
     }
     Ok(resolved)
+}
+
+/// Validates a target root on its own, before anything is walked: it must exist, must not
+/// be a filesystem root, and must not itself be protected. Scanners call this first.
+pub fn check_root(root: &Path, policy: &Policy) -> Result<(), Refusal> {
+    root_key(root, policy).map(|_| ())
 }
 
 /// Resolves an allow-listed root and rejects roots that are themselves unsafe.

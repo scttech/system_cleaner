@@ -5,6 +5,7 @@ use proptest::prelude::*;
 use tempfile::TempDir;
 
 use super::*;
+use crate::testutil::dir_link;
 
 struct Fx {
     _tmp: TempDir,
@@ -49,25 +50,6 @@ fn raw(base: &Path, rest: &str) -> PathBuf {
         base.display(),
         std::path::MAIN_SEPARATOR
     ))
-}
-
-/// Creates a directory link (symlink on Unix, junction on Windows). False if the
-/// environment does not permit it, in which case the calling test is skipped.
-fn dir_link(link: &Path, target: &Path) -> bool {
-    #[cfg(unix)]
-    {
-        std::os::unix::fs::symlink(target, link).is_ok()
-    }
-    #[cfg(windows)]
-    {
-        std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .arg(link)
-            .arg(target)
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false)
-    }
 }
 
 #[test]
@@ -424,4 +406,56 @@ proptest! {
             prop_assert!(k.starts_with(&rk) && k != rk);
         }
     }
+}
+
+#[test]
+fn an_unusable_root_does_not_poison_the_other_roots() {
+    // Regression: another user's Recycle Bin folder (access denied) made every item
+    // under the user's own bin get refused.
+    let f = fx();
+    let roots = vec![
+        f.root.join("missing"),
+        f.root.clone(),
+        f.root.join("also-missing"),
+    ];
+    let r = authorize(
+        &f.root.join("a/file.txt"),
+        &Intent {
+            action: Action::Trash,
+            roots: &roots,
+        },
+        &Policy::empty(),
+    );
+    assert!(r.is_ok(), "{r:?}");
+}
+
+#[test]
+fn a_protected_root_in_the_list_is_ignored_not_trusted() {
+    let f = fx();
+    // `outside` is protected, so listing it as a root must not make its files eligible.
+    let policy = Policy::empty().with_tree(&f.outside);
+    let roots = vec![f.outside.clone(), f.root.clone()];
+    let intent = Intent {
+        action: Action::Trash,
+        roots: &roots,
+    };
+    assert_eq!(
+        authorize(&f.outside.join("secret.txt"), &intent, &policy).unwrap_err(),
+        Refusal::OutsideRoots
+    );
+    authorize(&f.root.join("a/file.txt"), &intent, &policy).unwrap();
+}
+
+#[test]
+fn check_root_accepts_good_and_rejects_protected_and_missing_roots() {
+    let f = fx();
+    assert!(check_root(&f.root, &Policy::empty()).is_ok());
+    assert!(matches!(
+        check_root(&f.root, &Policy::empty().with_tree(&f.root)),
+        Err(Refusal::BadRoot(_))
+    ));
+    assert!(matches!(
+        check_root(&f.root.join("nope"), &Policy::empty()),
+        Err(Refusal::BadRoot(_))
+    ));
 }

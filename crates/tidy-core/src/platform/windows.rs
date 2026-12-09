@@ -3,9 +3,15 @@ use std::fs::Metadata;
 use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
+use crate::plan::{DeleteMode, Risk};
+use crate::targets::{
+    browser_cache_target, chromium_roots, firefox_roots, Filter, Locations, Target, DAY,
+};
+
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 
-/// Strips `\\?\` / `\\?\UNC\` prefixes (added by `canonicalize`) and lowercases.
+/// Strips `\\?\` / `\\?\UNC\` prefixes (added by `canonicalize`), treats `/` like `\`,
+/// and lowercases.
 pub(crate) fn compare_key(p: &Path) -> PathBuf {
     let s = p.to_string_lossy();
     let s = if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
@@ -15,7 +21,17 @@ pub(crate) fn compare_key(p: &Path) -> PathBuf {
     } else {
         s.into_owned()
     };
-    PathBuf::from(s.to_lowercase())
+    PathBuf::from(s.replace('/', "\\").to_lowercase())
+}
+
+/// Rewrites `/` as `\` so paths built from "a/b" strings display and compare consistently.
+/// Verbatim (`\\?\`) paths are left alone: there `/` is a legal file-name character.
+pub(crate) fn normalize_separators(p: PathBuf) -> PathBuf {
+    let s = p.to_string_lossy();
+    if s.starts_with(r"\\?\") || !s.contains('/') {
+        return p;
+    }
+    PathBuf::from(s.replace('/', "\\"))
 }
 
 /// Symlinks, junctions, and other reparse points (this also covers cloud-file
@@ -57,4 +73,148 @@ pub(crate) fn system_protected_exact() -> Vec<PathBuf> {
 
 pub(crate) fn home_protected_subdirs() -> &'static [&'static str] {
     &[".ssh", ".gnupg", ".aws"]
+}
+
+/// Per-user locations on Windows are already private to the user.
+pub(crate) struct OwnerCheck;
+
+impl OwnerCheck {
+    pub(crate) fn detect() -> Self {
+        Self
+    }
+
+    pub(crate) fn is_owner(&self, _md: &Metadata) -> bool {
+        true
+    }
+}
+
+pub(crate) fn targets(loc: &Locations) -> Vec<Target> {
+    let local = &loc.local_data;
+    let mut t = vec![Target::new(
+        "win.temp",
+        "Temporary files",
+        "Files in your temp folder that have not been touched for a day.",
+        Risk::Safe,
+        DeleteMode::PermanentCache,
+    )
+    .with_roots([loc.temp.clone()])
+    .with_min_age(DAY)];
+
+    t.push(browser_cache_target(
+        "win.browser.chrome",
+        "Chrome",
+        chromium_roots(
+            &local.join("Google/Chrome/User Data"),
+            &["Cache", "Code Cache", "GPUCache"],
+        ),
+    ));
+    t.push(browser_cache_target(
+        "win.browser.edge",
+        "Edge",
+        chromium_roots(
+            &local.join("Microsoft/Edge/User Data"),
+            &["Cache", "Code Cache", "GPUCache"],
+        ),
+    ));
+    t.push(browser_cache_target(
+        "win.browser.brave",
+        "Brave",
+        chromium_roots(
+            &local.join("BraveSoftware/Brave-Browser/User Data"),
+            &["Cache", "Code Cache", "GPUCache"],
+        ),
+    ));
+    t.push(browser_cache_target(
+        "win.browser.firefox",
+        "Firefox",
+        firefox_roots(&local.join("Mozilla/Firefox/Profiles"), "cache2"),
+    ));
+
+    t.push(
+        Target::new(
+            "win.thumbnails",
+            "Thumbnail and icon cache",
+            "Explorer's thumbnail and icon caches. Windows rebuilds them as needed.",
+            Risk::Safe,
+            DeleteMode::PermanentCache,
+        )
+        .with_roots([local.join("Microsoft/Windows/Explorer")])
+        .with_filter(Filter::only(["thumbcache_*.db", "iconcache_*.db"])),
+    );
+
+    t.push(
+        Target::new(
+            "win.crash-dumps",
+            "Crash dumps",
+            "Memory dumps saved when applications crash. Keep them if you are debugging.",
+            Risk::Review,
+            DeleteMode::Trash,
+        )
+        .with_roots([local.join("CrashDumps")]),
+    );
+
+    t.push(
+        Target::new(
+            "win.wer",
+            "Windows error reports",
+            "Queued and archived Windows Error Reporting data.",
+            Risk::Review,
+            DeleteMode::Trash,
+        )
+        .with_roots([
+            local.join("Microsoft/Windows/WER/ReportArchive"),
+            local.join("Microsoft/Windows/WER/ReportQueue"),
+        ]),
+    );
+
+    if let Some(drive) = &loc.system_drive {
+        // Each user's bin is a subfolder named after their SID; ones we cannot open are
+        // simply skipped by the scanner.
+        let bin = drive.join("$Recycle.Bin");
+        let roots: Vec<PathBuf> = std::fs::read_dir(&bin)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .map(|e| e.path())
+            .collect();
+        t.push(
+            Target::new(
+                "win.recycle-bin",
+                "Recycle Bin",
+                "Items you already deleted. Emptying the bin frees the space permanently.",
+                Risk::Review,
+                DeleteMode::PermanentCache,
+            )
+            .with_roots(roots),
+        );
+    }
+
+    if let Some(root) = &loc.system_root {
+        t.push(
+            Target::new(
+                "win.update-cache",
+                "Windows Update downloads",
+                "Downloaded update files. Requires administrator rights, so Tidy cannot clean it yet.",
+                Risk::Advanced,
+                DeleteMode::PermanentCache,
+            )
+            .with_roots([root.join("SoftwareDistribution/Download")])
+            .needs_elevation(),
+        );
+    }
+    if let Some(data) = &loc.program_data {
+        t.push(
+            Target::new(
+                "win.delivery-optimization",
+                "Delivery Optimization cache",
+                "Windows Update peer-sharing cache. Requires administrator rights, so Tidy cannot clean it yet.",
+                Risk::Advanced,
+                DeleteMode::PermanentCache,
+            )
+            .with_roots([data.join("Microsoft/Windows/DeliveryOptimization/Cache")])
+            .needs_elevation(),
+        );
+    }
+    t
 }

@@ -77,6 +77,13 @@ impl Policy {
         push_keys(&mut self.exact, path);
     }
 
+    /// Checks a path against the policy by location alone (no allow-list, no link or
+    /// existence checks). Resolves the path if it exists, otherwise compares it as written.
+    pub fn check_path(&self, path: &Path) -> Result<(), Refusal> {
+        let resolved = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        self.check(&platform::compare_key(&resolved))
+    }
+
     /// `key` must already be a `platform::compare_key` of a resolved path.
     pub(super) fn check(&self, key: &Path) -> Result<(), Refusal> {
         if self.trees.iter().any(|t| key.starts_with(t)) || self.exact.iter().any(|e| key == e) {

@@ -31,13 +31,13 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
 - [x] Dry-run is the *only* mode at this stage (no executor exists yet)
 
 ## Phase 2: Junk scanner (read-only)
-- [ ] Target definition format (Rust structs or TOML): id, label, description, risk level, per-OS paths, glob filters, min-age
-- [ ] Scanner: parallel walk, size accumulation, skip locked/unreadable files gracefully
-- [ ] Windows targets: `%TEMP%`, Recycle Bin, browser caches, thumbnail cache, crash dumps, WER reports, Delivery Optimization, Windows Update download cache (flag as needs-elevation, opt-in)
-- [ ] macOS targets: `~/Library/Caches`, Trash, user logs, browser caches, Xcode DerivedData
-- [ ] Linux targets: `~/.cache`, Trash, user-owned `/tmp`, browser caches; system journal/package caches (elevation, opt-in, later)
-- [ ] CLI: `tidy scan [--json]` prints per-category totals
-- [ ] Verify results against a real machine and compare with Norton's "7.36 GB" claim
+- [x] Target definition format (Rust structs or TOML): id, label, description, risk level, per-OS paths, glob filters, min-age
+- [x] Scanner: parallel walk, size accumulation, skip locked/unreadable files gracefully
+- [x] Windows targets: `%TEMP%`, Recycle Bin, browser caches, thumbnail cache, crash dumps, WER reports, Delivery Optimization, Windows Update download cache (flag as needs-elevation, opt-in)
+- [x] macOS targets (written and lint-checked for macOS; not yet run on a Mac, CI will): `~/Library/Caches`, Trash, user logs, browser caches, Xcode DerivedData
+- [x] Linux targets (written and lint-checked for Linux; not yet run on Linux, CI will): `~/.cache`, Trash, user-owned `/tmp`, browser caches; system journal/package caches (elevation, opt-in, later)
+- [x] CLI: `tidy scan [--json] [--advanced] [--items]` prints per-category totals
+- [~] Verify results against a real machine and compare with Norton's "7.36 GB" claim (real Windows machine scanned read-only: 2.8 GiB reclaimable, 2.5 GiB Safe, in 0.4 s warm; still need Norton's own figure on the same machine for a like-for-like comparison)
 
 ## Phase 3: Junk cleaner (execution)
 - [ ] Executor: pure-cache targets use delete; everything else uses `trash`

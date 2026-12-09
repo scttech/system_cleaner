@@ -13,6 +13,8 @@ serde.workspace = true
 serde_json.workspace = true
 dirs.workspace = true
 time.workspace = true
+rayon.workspace = true
+globset.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

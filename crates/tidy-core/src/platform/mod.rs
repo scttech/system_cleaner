@@ -33,7 +33,14 @@ pub(crate) use os::crosses_mount;
 pub(crate) use os::home_protected_subdirs;
 /// True if the metadata describes a symlink, junction or other reparse point.
 pub(crate) use os::is_link;
+/// Makes separators uniform for paths assembled from "a/b" strings (a no-op off Windows).
+pub(crate) use os::normalize_separators;
 /// Directories that are protected only as themselves (their contents are judged separately).
 pub(crate) use os::system_protected_exact;
 /// System directories that are never touched, including everything beneath them.
 pub(crate) use os::system_protected_trees;
+/// The built-in cleanup targets for this OS.
+pub(crate) use os::targets as builtin_targets;
+/// Answers "is this entry owned by the current user?" (always true on Windows, where
+/// per-user locations are already private to the user).
+pub(crate) use os::OwnerCheck;

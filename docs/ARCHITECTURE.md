@@ -53,8 +53,11 @@ Scan  ->  ScanResult  ->  (user review/selection)  ->  CleanPlan  ->  Execute  -
 - `authorize` returns the resolved canonical path; the executor must act on that, not on the caller's input.
 
 ### junk
-- Targets are declarative: id, label, description, risk (`Safe | Review | Advanced`), per-OS root paths, optional glob filters, minimum file age, and delete mode (`PermanentCache | Trash`).
-- Scanner uses a parallel walk (`ignore` / `walkdir` + `rayon`), tolerant of permission errors and files vanishing mid-scan.
+- Targets (`targets/`) are declarative: id, label, description, risk (`Safe | Review | Advanced`), root paths, optional glob filter (file names, case-insensitive), minimum file age, excluded directories (owned by another target, so nothing is double-counted), an owner-only flag for shared directories like `/tmp`, a needs-elevation flag, and delete mode (`PermanentCache | Trash`). The built-in lists live in `platform/<os>.rs` and are built from a `Locations` value (home, cache, temp, ...), so tests can use fake directories.
+- The scanner (`scan/`) uses a parallel walk (`std::fs::read_dir` + `rayon`; a custom walk rather than `ignore`/`walkdir` because it needs a bottom-up rollup), tolerant of permission errors and files vanishing mid-scan. It never follows links.
+- **All-or-nothing rollup:** a directory is reported as one item only if *everything* inside qualifies (old enough, matching the filter, readable, no links, no excluded subfolders, regular files only). Otherwise its qualifying children are reported individually. So a plan can never delete a file the scanner judged ineligible. The root itself is never an item, and folders with no files are not reported.
+- **Honest numbers:** roots are validated with `safety::check_root` before any walk, and every item is re-checked with `safety::authorize` before it is reported. Refused items are left out of the totals and counted in `refused_items`. Entries that were unreadable, links, or special files are counted in `skipped_entries`. Paths that are not valid Unicode cannot round-trip through a JSON plan, so they are left out and counted as skipped. Targets that were not walked (needs elevation, Advanced disabled, root refused) are listed in `skipped_targets` with a reason. Sizes are logical file sizes, not allocated disk blocks.
+- Targets that need elevation (Windows Update downloads, Delivery Optimization) are defined but never scanned in v1.
 - Progress reported via a callback or channel (`ProgressSink` trait) so CLI and Tauri can both consume it.
 - Cancellation via an `AtomicBool` / cancellation token checked in loops.
 

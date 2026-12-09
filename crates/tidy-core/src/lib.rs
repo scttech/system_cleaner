@@ -4,6 +4,10 @@ pub mod audit;
 pub mod plan;
 mod platform;
 pub mod safety;
+pub mod scan;
+pub mod targets;
+#[cfg(test)]
+mod testutil;
 
 /// Crate version, for display in the CLI and GUI.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

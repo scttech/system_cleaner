@@ -44,6 +44,12 @@ pub struct ScanCategory {
     pub risk: Risk,
     pub mode: DeleteMode,
     pub items: Vec<ScanItem>,
+    /// Entries the scanner could not or would not count: unreadable, links, special files.
+    #[serde(default)]
+    pub skipped_entries: u64,
+    /// Items the safety layer refused; they are left out of `items` and the totals.
+    #[serde(default)]
+    pub refused_items: u64,
 }
 
 impl ScanCategory {
@@ -52,10 +58,21 @@ impl ScanCategory {
     }
 }
 
+/// A target the scan did not walk, and why. Reported so the user is never left
+/// wondering why something is missing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkippedTarget {
+    pub target_id: String,
+    pub label: String,
+    pub reason: String,
+}
+
 /// Output of a read-only scan.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScanResult {
     pub categories: Vec<ScanCategory>,
+    #[serde(default)]
+    pub skipped_targets: Vec<SkippedTarget>,
 }
 
 impl ScanResult {
@@ -193,6 +210,8 @@ mod tests {
             risk,
             mode: DeleteMode::Trash,
             items,
+            skipped_entries: 0,
+            refused_items: 0,
         }
     }
 
@@ -206,6 +225,7 @@ mod tests {
                 ),
                 category("logs", Risk::Review, vec![item("/l/1", 25)]),
             ],
+            ..Default::default()
         }
     }
 
