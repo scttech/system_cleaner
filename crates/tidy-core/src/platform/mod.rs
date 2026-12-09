@@ -35,12 +35,18 @@ pub(crate) use os::home_protected_subdirs;
 pub(crate) use os::is_link;
 /// Makes separators uniform for paths assembled from "a/b" strings (a no-op off Windows).
 pub(crate) use os::normalize_separators;
+/// Lossless conversion of an OS string to code units (UTF-16 units on Windows, bytes on Unix).
+pub(crate) use os::os_str_to_units;
 /// Directories that are protected only as themselves (their contents are judged separately).
 pub(crate) use os::system_protected_exact;
 /// System directories that are never touched, including everything beneath them.
 pub(crate) use os::system_protected_trees;
 /// The built-in cleanup targets for this OS.
 pub(crate) use os::targets as builtin_targets;
+/// Inverse of [`os_str_to_units`]; `None` if a unit is out of range for this OS.
+pub(crate) use os::units_to_os_string;
+/// OS-specific in-use detection behind [`crate::inuse::InUseChecker`].
+pub(crate) use os::InUseImpl;
 /// Answers "is this entry owned by the current user?" (always true on Windows, where
 /// per-user locations are already private to the user).
 pub(crate) use os::OwnerCheck;

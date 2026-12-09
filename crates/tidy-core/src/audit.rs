@@ -46,7 +46,11 @@ pub struct AuditRecord {
     /// RFC 3339, UTC.
     pub ts: String,
     pub action: AuditAction,
+    /// Lossy text form, for reading. See `path_raw` for the exact path.
     pub path: String,
+    /// Exact code units when the path is not valid Unicode (see `plan::path_serde`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path_raw: Option<Vec<u32>>,
     pub bytes: u64,
     pub mode: Option<DeleteMode>,
     pub outcome: AuditOutcome,
@@ -69,6 +73,7 @@ impl AuditRecord {
                 .unwrap_or_else(|_| "unknown".into()),
             action,
             path: path.to_string_lossy().into_owned(),
+            path_raw: crate::plan::raw_units(path),
             bytes,
             mode,
             outcome,
@@ -220,6 +225,28 @@ mod tests {
         log.append(&rec("b", AuditOutcome::Done)).unwrap();
         let all = log.read_all().unwrap();
         assert_eq!(all.len(), 2);
+    }
+
+    #[test]
+    fn non_unicode_paths_keep_their_exact_form() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = AuditLog::open(dir.path().join("audit.jsonl")).unwrap();
+        let odd = PathBuf::from("/base").join(crate::testutil::non_unicode_name());
+        log.append(&AuditRecord::new(
+            AuditAction::Trash,
+            &odd,
+            1,
+            None,
+            AuditOutcome::Done,
+        ))
+        .unwrap();
+        let all = log.read_all().unwrap();
+        assert!(all[0].path_raw.is_some());
+        assert!(all[0].path.contains('\u{FFFD}'));
+        // Ordinary paths omit the field entirely.
+        log.append(&rec("plain", AuditOutcome::Done)).unwrap();
+        let text = fs::read_to_string(log.path()).unwrap();
+        assert_eq!(text.matches("path_raw").count(), 1);
     }
 
     #[test]

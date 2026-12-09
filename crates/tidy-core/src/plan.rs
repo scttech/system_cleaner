@@ -4,9 +4,60 @@
 //! None of these types grants any permission to touch files; that only comes from
 //! [`crate::safety::authorize`] at execution time.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+
+use crate::platform;
+
+/// Serde support for paths that may not be valid Unicode.
+///
+/// A normal path is a plain JSON string. A path that is not valid Unicode (rare, but real:
+/// a Windows file name with a lone surrogate) is `{"raw": [..]}` holding the OS's code
+/// units (UTF-16 units on Windows, bytes on Unix), so it round-trips exactly. A raw path
+/// is only meaningful on the OS family that produced it.
+pub(crate) mod path_serde {
+    use super::*;
+    use serde::{Deserializer, Serializer};
+
+    #[derive(Serialize)]
+    struct RawOut {
+        raw: Vec<u32>,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Repr {
+        Text(String),
+        Raw { raw: Vec<u32> },
+    }
+
+    pub fn serialize<S: Serializer>(path: &Path, s: S) -> Result<S::Ok, S::Error> {
+        match path.to_str() {
+            Some(text) => s.serialize_str(text),
+            None => RawOut {
+                raw: platform::os_str_to_units(path.as_os_str()),
+            }
+            .serialize(s),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<PathBuf, D::Error> {
+        match Repr::deserialize(d)? {
+            Repr::Text(t) => Ok(PathBuf::from(t)),
+            Repr::Raw { raw } => platform::units_to_os_string(&raw)
+                .map(PathBuf::from)
+                .ok_or_else(|| serde::de::Error::custom("raw path is not valid on this OS")),
+        }
+    }
+}
+
+/// Code units of `path` if it is not valid Unicode (see [`path_serde`]), else `None`.
+pub(crate) fn raw_units(path: &Path) -> Option<Vec<u32>> {
+    path.to_str()
+        .is_none()
+        .then(|| platform::os_str_to_units(path.as_os_str()))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -30,6 +81,7 @@ pub enum DeleteMode {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScanItem {
+    #[serde(with = "path_serde")]
     pub path: PathBuf,
     pub bytes: u64,
     /// Last-modified time, seconds since the Unix epoch, if known.
@@ -50,6 +102,12 @@ pub struct ScanCategory {
     /// Items the safety layer refused; they are left out of `items` and the totals.
     #[serde(default)]
     pub refused_items: u64,
+    /// Files skipped because another process has them open.
+    #[serde(default)]
+    pub in_use_files: u64,
+    /// Total size of the files counted in `in_use_files`.
+    #[serde(default)]
+    pub in_use_bytes: u64,
 }
 
 impl ScanCategory {
@@ -93,6 +151,7 @@ pub const PLAN_VERSION: u32 = 1;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlanItem {
     pub target_id: String,
+    #[serde(with = "path_serde")]
     pub path: PathBuf,
     /// Size at scan time. Informational only.
     pub bytes: u64,
@@ -154,6 +213,7 @@ pub enum Outcome {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ItemReport {
     pub target_id: String,
+    #[serde(with = "path_serde")]
     pub path: PathBuf,
     pub bytes: u64,
     pub outcome: Outcome,
@@ -212,6 +272,8 @@ mod tests {
             items,
             skipped_entries: 0,
             refused_items: 0,
+            in_use_files: 0,
+            in_use_bytes: 0,
         }
     }
 
@@ -251,6 +313,41 @@ mod tests {
         let plan = CleanPlan::from_scan(&scan(), |_, i| i.path.ends_with("2") || i.bytes == 25);
         let paths: Vec<_> = plan.items.iter().map(|i| i.path.clone()).collect();
         assert_eq!(paths, [PathBuf::from("/c/2"), PathBuf::from("/l/1")]);
+    }
+
+    #[test]
+    fn ordinary_paths_serialize_as_plain_strings() {
+        let item = item("/c/1", 1);
+        let v = serde_json::to_value(&item).unwrap();
+        assert_eq!(v["path"], "/c/1");
+        assert_eq!(serde_json::from_value::<ScanItem>(v).unwrap(), item);
+    }
+
+    #[test]
+    fn non_unicode_paths_round_trip_exactly() {
+        let odd = PathBuf::from("/base").join(crate::testutil::non_unicode_name());
+        assert!(odd.to_str().is_none());
+        let plan = CleanPlan {
+            version: PLAN_VERSION,
+            items: vec![PlanItem {
+                target_id: "t".into(),
+                path: odd.clone(),
+                bytes: 3,
+            }],
+        };
+        let json = serde_json::to_string(&plan).unwrap();
+        assert!(json.contains(r#""raw":["#), "{json}");
+        let back: CleanPlan = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.items[0].path, odd);
+        assert!(raw_units(&odd).is_some());
+        assert!(raw_units(Path::new("/plain")).is_none());
+    }
+
+    #[test]
+    fn raw_units_out_of_range_for_this_os_are_rejected() {
+        // 0x110000 is neither a UTF-16 unit nor a byte.
+        let json = r#"{"target_id":"t","path":{"raw":[1114112]},"bytes":1}"#;
+        assert!(serde_json::from_str::<PlanItem>(json).is_err());
     }
 
     #[test]

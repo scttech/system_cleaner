@@ -1,6 +1,7 @@
 //! Tidy core: all cleanup logic. Must never depend on Tauri or any UI crate.
 
 pub mod audit;
+pub mod inuse;
 pub mod plan;
 mod platform;
 pub mod safety;

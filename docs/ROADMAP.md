@@ -37,7 +37,7 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
 - [x] macOS targets (written and lint-checked for macOS; not yet run on a Mac, CI will): `~/Library/Caches`, Trash, user logs, browser caches, Xcode DerivedData
 - [x] Linux targets (written and lint-checked for Linux; not yet run on Linux, CI will): `~/.cache`, Trash, user-owned `/tmp`, browser caches; system journal/package caches (elevation, opt-in, later)
 - [x] CLI: `tidy scan [--json] [--advanced] [--items]` prints per-category totals
-- [~] Verify results against a real machine and compare with Norton's "7.36 GB" claim (real Windows machine scanned read-only: 2.8 GiB reclaimable, 2.5 GiB Safe, in 0.4 s warm; still need Norton's own figure on the same machine for a like-for-like comparison)
+- [x] Verify results against a real machine and compare with Norton's "7.36 GB" claim. Result (Windows dev machine, real `%TEMP%`, `--min-age 0 --no-in-use-check`): browser caches 898 MiB (941 MB) vs Norton's 949.79 "browser junk", within 1%. Non-browser junk 1.9 GiB (2.1 GB) vs Norton's 7.36 GB "system junk"; the remaining ~5 GB is not reproducible without Norton's per-item list and most likely sits in elevation-only or non-junk system areas (Windows Update download cache 0.7 GiB, Windows\Logs 0.4 GiB, Package Cache 1.4 GiB, ...). Norton's other "issues" (registry keys, process counts, broken shortcuts, "Cloud Cleaner" estimate) are explicit non-goals or not measurements of this machine.
 
 ## Phase 3: Junk cleaner (execution)
 - [ ] Executor: pure-cache targets use delete; everything else uses `trash`

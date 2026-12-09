@@ -1,4 +1,6 @@
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, Metadata};
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
@@ -14,6 +16,15 @@ pub(crate) fn crosses_mount(path: &Path) -> bool {
         (Ok(a), Ok(b)) => a.dev() != b.dev(),
         _ => true,
     }
+}
+
+pub(crate) fn os_str_to_units(s: &OsStr) -> Vec<u32> {
+    s.as_bytes().iter().map(|&b| u32::from(b)).collect()
+}
+
+pub(crate) fn units_to_os_string(units: &[u32]) -> Option<OsString> {
+    let bytes: Option<Vec<u8>> = units.iter().map(|&u| u8::try_from(u).ok()).collect();
+    bytes.map(OsString::from_vec)
 }
 
 /// Compares file owners against the owner of the user's home directory. Fails closed:

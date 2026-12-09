@@ -9,11 +9,12 @@
 use std::fs::{self, Metadata};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use rayon::prelude::*;
 
 use super::{unix_secs, CancelToken, Progress, ProgressSink};
+use crate::inuse::{InUse, InUseChecker};
 use crate::plan::ScanItem;
 use crate::platform::{self, OwnerCheck};
 use crate::targets::Target;
@@ -82,6 +83,9 @@ impl Node {
 pub(super) struct Walker<'a> {
     now: SystemTime,
     target: &'a Target,
+    /// Effective minimum age (target default, possibly overridden by the user's settings).
+    min_age: Option<Duration>,
+    in_use: Option<&'a InUseChecker>,
     exclude_keys: Vec<PathBuf>,
     owner: OwnerCheck,
     sink: &'a dyn ProgressSink,
@@ -89,18 +93,24 @@ pub(super) struct Walker<'a> {
     files: AtomicU64,
     bytes: AtomicU64,
     skipped: AtomicU64,
+    in_use_files: AtomicU64,
+    in_use_bytes: AtomicU64,
 }
 
 impl<'a> Walker<'a> {
     pub(super) fn new(
         now: SystemTime,
         target: &'a Target,
+        min_age: Option<Duration>,
+        in_use: Option<&'a InUseChecker>,
         sink: &'a dyn ProgressSink,
         cancel: &'a CancelToken,
     ) -> Self {
         Self {
             now,
             target,
+            min_age,
+            in_use,
             exclude_keys: target
                 .excludes
                 .iter()
@@ -112,7 +122,17 @@ impl<'a> Walker<'a> {
             files: AtomicU64::new(0),
             bytes: AtomicU64::new(0),
             skipped: AtomicU64::new(0),
+            in_use_files: AtomicU64::new(0),
+            in_use_bytes: AtomicU64::new(0),
         }
+    }
+
+    pub(super) fn in_use_files(&self) -> u64 {
+        self.in_use_files.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn in_use_bytes(&self) -> u64 {
+        self.in_use_bytes.load(Ordering::Relaxed)
     }
 
     pub(super) fn skipped(&self) -> u64 {
@@ -191,7 +211,11 @@ impl<'a> Walker<'a> {
                 return Node::blocked(path);
             }
             let (children, incomplete) = self.children(&path);
-            return Node::combine(path, children, incomplete);
+            // A directory changed recently (an entry was added or removed) is never
+            // reported as a whole, even if every file inside is old. Its old children
+            // are still reported individually.
+            let recently_changed = !self.old_enough(md.modified().ok());
+            return Node::combine(path, children, incomplete || recently_changed);
         }
         if md.is_file() {
             return self.file(path, md);
@@ -207,12 +231,17 @@ impl<'a> Walker<'a> {
 
     fn file(&self, path: PathBuf, md: &Metadata) -> Node {
         let modified = md.modified().ok();
-        let eligible = self
+        let mut eligible = self
             .target
             .filter
             .matches(path.file_name().unwrap_or_default())
             && self.old_enough(modified)
             && (!self.target.owner_only || self.owner.is_owner(md));
+        if eligible && self.in_use.is_some_and(|c| c.check(&path) == InUse::Yes) {
+            eligible = false;
+            self.in_use_files.fetch_add(1, Ordering::Relaxed);
+            self.in_use_bytes.fetch_add(md.len(), Ordering::Relaxed);
+        }
 
         let seen = self.files.fetch_add(1, Ordering::Relaxed) + 1;
         let bytes = if eligible { md.len() } else { 0 };
@@ -232,10 +261,12 @@ impl<'a> Walker<'a> {
         }
     }
 
-    /// With a minimum age, an unknown or future timestamp does not qualify.
+    /// With a minimum age, an unknown or future timestamp does not qualify. A zero minimum
+    /// age means no requirement at all.
     fn old_enough(&self, modified: Option<SystemTime>) -> bool {
-        match self.target.min_age {
+        match self.min_age {
             None => true,
+            Some(min) if min.is_zero() => true,
             Some(min) => modified
                 .and_then(|m| self.now.duration_since(m).ok())
                 .is_some_and(|age| age >= min),

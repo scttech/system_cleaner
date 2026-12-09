@@ -1,9 +1,13 @@
 use std::path::{Path, PathBuf};
 
+use crate::inuse::InUse;
+
 use crate::plan::{DeleteMode, Risk};
 use crate::targets::{browser_cache_target, chromium_roots, firefox_roots, Locations, Target, DAY};
 
-pub(crate) use super::unix::{crosses_mount, is_link, OwnerCheck};
+pub(crate) use super::unix::{
+    crosses_mount, is_link, os_str_to_units, units_to_os_string, OwnerCheck,
+};
 
 /// macOS volumes are case-insensitive by default, so fold case when comparing.
 pub(crate) fn normalize_separators(p: PathBuf) -> PathBuf {
@@ -112,4 +116,17 @@ pub(crate) fn targets(loc: &Locations) -> Vec<Target> {
         )
         .with_roots([loc.home.join(".Trash")]),
     ]
+}
+
+/// macOS has no cheap, dependency-free way to list open files, so this reports `Unknown`.
+pub(crate) struct InUseImpl;
+
+impl InUseImpl {
+    pub(crate) fn new() -> Self {
+        Self
+    }
+
+    pub(crate) fn check(&self, _path: &Path) -> InUse {
+        InUse::Unknown
+    }
 }

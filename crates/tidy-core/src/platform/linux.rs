@@ -1,9 +1,15 @@
+use std::collections::HashSet;
+use std::fs;
 use std::path::{Path, PathBuf};
+
+use crate::inuse::InUse;
 
 use crate::plan::{DeleteMode, Risk};
 use crate::targets::{browser_cache_target, chromium_roots, firefox_roots, Locations, Target, DAY};
 
-pub(crate) use super::unix::{crosses_mount, is_link, OwnerCheck};
+pub(crate) use super::unix::{
+    crosses_mount, is_link, os_str_to_units, units_to_os_string, OwnerCheck,
+};
 
 pub(crate) fn normalize_separators(p: PathBuf) -> PathBuf {
     p
@@ -95,4 +101,49 @@ pub(crate) fn targets(loc: &Locations) -> Vec<Target> {
         )
         .with_roots([trash.join("files"), trash.join("info")]),
     ]
+}
+
+/// A snapshot of the files held open by processes we are allowed to inspect.
+pub(crate) struct InUseImpl {
+    open: HashSet<PathBuf>,
+    available: bool,
+}
+
+impl InUseImpl {
+    pub(crate) fn new() -> Self {
+        let mut open = HashSet::new();
+        let available = fs::read_dir("/proc/self/fd").is_ok();
+        if let Ok(procs) = fs::read_dir("/proc") {
+            for p in procs.filter_map(Result::ok) {
+                let is_pid = p
+                    .file_name()
+                    .to_string_lossy()
+                    .bytes()
+                    .all(|b| b.is_ascii_digit());
+                if !is_pid {
+                    continue;
+                }
+                let Ok(fds) = fs::read_dir(p.path().join("fd")) else {
+                    continue; // another user's process, or it exited
+                };
+                for fd in fds.filter_map(Result::ok) {
+                    if let Ok(target) = fs::read_link(fd.path()) {
+                        open.insert(target);
+                    }
+                }
+            }
+        }
+        Self { open, available }
+    }
+
+    pub(crate) fn check(&self, path: &Path) -> InUse {
+        if !self.available {
+            return InUse::Unknown;
+        }
+        match fs::canonicalize(path) {
+            Ok(real) if self.open.contains(&real) => InUse::Yes,
+            Ok(_) => InUse::No,
+            Err(_) => InUse::Unknown,
+        }
+    }
 }

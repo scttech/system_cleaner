@@ -6,13 +6,16 @@
 //! (otherwise its qualifying children are reported individually). Sizes are logical file
 //! sizes, not allocated disk blocks.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 
+use crate::inuse::InUseChecker;
 use crate::plan::{DeleteMode, Risk, ScanCategory, ScanItem, ScanResult, SkippedTarget};
 use crate::safety::{self, Action, Intent, Policy};
 use crate::targets::Target;
@@ -72,10 +75,45 @@ impl ProgressSink for NullSink {
     fn on_progress(&self, _: &Progress<'_>) {}
 }
 
-#[derive(Debug, Clone, Default)]
+/// How old a file must be before it qualifies. Serializable so the GUI can persist it as a
+/// setting.
+///
+/// Precedence for a target: its entry in `per_target`, else `all`, else the target's own
+/// default. `Duration::ZERO` means "no age requirement" (aggressive; in-use detection and
+/// the executor's checks still apply).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgePolicy {
+    pub all: Option<Duration>,
+    pub per_target: BTreeMap<String, Duration>,
+}
+
+impl AgePolicy {
+    pub fn effective(&self, target: &Target) -> Option<Duration> {
+        self.per_target
+            .get(&target.id)
+            .copied()
+            .or(self.all)
+            .or(target.min_age)
+    }
+}
+
+#[derive(Debug, Clone)]
 pub struct ScanOptions {
     /// Include `Advanced` targets (hidden unless enabled in Settings).
     pub include_advanced: bool,
+    pub ages: AgePolicy,
+    /// Skip files another process has open. On by default.
+    pub detect_in_use: bool,
+}
+
+impl Default for ScanOptions {
+    fn default() -> Self {
+        Self {
+            include_advanced: false,
+            ages: AgePolicy::default(),
+            detect_in_use: true,
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -105,6 +143,7 @@ pub(crate) fn scan_at(
     cancel: &CancelToken,
 ) -> Result<ScanResult, ScanError> {
     let mut result = ScanResult::default();
+    let in_use = options.detect_in_use.then(InUseChecker::new);
     for target in targets {
         if cancel.is_cancelled() {
             return Err(ScanError::Cancelled);
@@ -126,7 +165,7 @@ pub(crate) fn scan_at(
                 .push(skip("advanced targets are disabled".into()));
             continue;
         }
-        match scan_target(now, target, policy, sink, cancel)? {
+        match scan_target(now, target, policy, options, in_use.as_ref(), sink, cancel)? {
             TargetScan::Category(c) => result.categories.push(c),
             TargetScan::NotPresent => {}
             TargetScan::Refused(reason) => result.skipped_targets.push(skip(reason)),
@@ -146,6 +185,8 @@ fn scan_target(
     now: SystemTime,
     target: &Target,
     policy: &Policy,
+    options: &ScanOptions,
+    in_use: Option<&InUseChecker>,
     sink: &dyn ProgressSink,
     cancel: &CancelToken,
 ) -> Result<TargetScan, ScanError> {
@@ -166,7 +207,14 @@ fn scan_target(
         });
     }
 
-    let walker = Walker::new(now, target, sink, cancel);
+    let walker = Walker::new(
+        now,
+        target,
+        options.ages.effective(target),
+        in_use,
+        sink,
+        cancel,
+    );
     let mut candidates: Vec<ScanItem> = Vec::new();
     for root in &roots {
         candidates.extend(walker.scan_root(root));
@@ -186,11 +234,6 @@ fn scan_target(
         action,
         roots: &roots,
     };
-    // Paths that are not valid Unicode cannot round-trip through a JSON plan, so they
-    // could never be cleaned; counting them would inflate the numbers. Leave them out.
-    let (candidates, non_unicode): (Vec<_>, Vec<_>) = candidates
-        .into_iter()
-        .partition(|item| item.path.to_str().is_some());
     let (mut items, refused): (Vec<_>, Vec<_>) = candidates
         .into_par_iter()
         .partition(|item| safety::authorize(&item.path, &intent, policy).is_ok());
@@ -203,8 +246,10 @@ fn scan_target(
         risk: target.risk,
         mode: target.mode,
         items,
-        skipped_entries: walker.skipped() + non_unicode.len() as u64,
+        skipped_entries: walker.skipped(),
         refused_items: refused.len() as u64,
+        in_use_files: walker.in_use_files(),
+        in_use_bytes: walker.in_use_bytes(),
     }))
 }
 

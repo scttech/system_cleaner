@@ -38,6 +38,25 @@ pub(crate) fn age_file(path: &Path, age: Duration) {
     f.set_modified(SystemTime::now() - age).unwrap();
 }
 
+/// Backdates a directory's own modification time by `age`. Do this *after* creating
+/// its contents, since adding or removing entries updates it.
+pub(crate) fn age_dir(path: &Path, age: Duration) {
+    #[cfg(windows)]
+    let f = {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        const FILE_WRITE_ATTRIBUTES: u32 = 0x0100;
+        File::options()
+            .access_mode(FILE_WRITE_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(path)
+            .unwrap()
+    };
+    #[cfg(unix)]
+    let f = File::open(path).unwrap();
+    f.set_modified(SystemTime::now() - age).unwrap();
+}
+
 /// A file name that is not valid Unicode (lone surrogate on Windows, bad UTF-8 on Unix).
 pub(crate) fn non_unicode_name() -> OsString {
     #[cfg(unix)]

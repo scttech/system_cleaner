@@ -8,7 +8,7 @@ use tempfile::TempDir;
 use super::*;
 use crate::plan::{DeleteMode, Risk};
 use crate::targets::{Filter, Target};
-use crate::testutil::{age_file, dir_link, non_unicode_name, write_file};
+use crate::testutil::{age_dir, age_file, dir_link, non_unicode_name, write_file};
 
 const DAY: Duration = Duration::from_secs(86_400);
 
@@ -92,6 +92,8 @@ fn min_age_splits_a_directory_instead_of_deleting_its_young_files() {
     write_file(&f.root.join("allold/x.bin"), 5);
     age_file(&f.root.join("mixed/old.bin"), 3 * DAY);
     age_file(&f.root.join("allold/x.bin"), 3 * DAY);
+    age_dir(&f.root.join("allold"), 3 * DAY);
+    age_dir(&f.root.join("mixed"), 3 * DAY);
     let t = target(&f.root).with_min_age(DAY);
     let cat = &run(&t, &Policy::empty()).categories[0];
     // "mixed" must NOT be reported whole: it contains a file that is too new.
@@ -246,6 +248,7 @@ fn elevated_and_advanced_targets_are_skipped_with_a_reason() {
         &Policy::empty(),
         &ScanOptions {
             include_advanced: true,
+            ..Default::default()
         },
         &NullSink,
         &CancelToken::new(),
@@ -258,6 +261,7 @@ fn elevated_and_advanced_targets_are_skipped_with_a_reason() {
         &Policy::empty(),
         &ScanOptions {
             include_advanced: true,
+            ..Default::default()
         },
         &NullSink,
         &CancelToken::new(),
@@ -377,7 +381,7 @@ fn an_unusable_root_does_not_hide_items_under_a_good_root() {
 }
 
 #[test]
-fn non_unicode_paths_are_left_out_and_counted_as_skipped() {
+fn non_unicode_paths_are_reported_and_survive_json() {
     // Regression: a Recycle Bin entry with an invalid-Unicode name made `scan --json` fail.
     let f = fx();
     write_file(&f.root.join("good.bin"), 5);
@@ -388,9 +392,143 @@ fn non_unicode_paths_are_left_out_and_counted_as_skipped() {
     }
     let r = run(&target(&f.root), &Policy::empty());
     let cat = &r.categories[0];
-    assert_eq!(names(cat, &f.root), ["good.bin"]);
-    assert_eq!(cat.total_bytes(), 5);
-    assert_eq!(cat.skipped_entries, 1);
-    // And the whole result serializes.
-    serde_json::to_string(&r).unwrap();
+    assert_eq!(cat.items.len(), 2);
+    assert_eq!(cat.total_bytes(), 15);
+    assert!(cat.items.iter().any(|i| i.path == odd));
+    let back: ScanResult = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
+    assert_eq!(back, r);
+    // The path that comes back is the exact one, so it can still be authorized.
+    let item = back.categories[0]
+        .items
+        .iter()
+        .find(|i| i.path == odd)
+        .unwrap();
+    assert!(item.path.exists());
+}
+
+#[test]
+fn a_recently_changed_directory_is_never_reported_whole() {
+    // All files inside are old, but the folder itself changed recently: something may
+    // have just been added or removed, so only the old files are offered.
+    let f = fx();
+    write_file(&f.root.join("fresh-dir/old.bin"), 10);
+    age_file(&f.root.join("fresh-dir/old.bin"), 5 * DAY);
+    write_file(&f.root.join("stale-dir/old.bin"), 20);
+    age_file(&f.root.join("stale-dir/old.bin"), 5 * DAY);
+    age_dir(&f.root.join("stale-dir"), 5 * DAY);
+    let t = target(&f.root).with_min_age(DAY);
+    let cat = &run(&t, &Policy::empty()).categories[0];
+    assert_eq!(names(cat, &f.root), ["fresh-dir/old.bin", "stale-dir"]);
+    assert_eq!(cat.total_bytes(), 30);
+}
+
+#[test]
+fn age_policy_precedence_is_per_target_then_global_then_target_default() {
+    let t = target(Path::new("/x")).with_min_age(7 * DAY);
+    let mut p = AgePolicy::default();
+    assert_eq!(p.effective(&t), Some(7 * DAY));
+    p.all = Some(2 * DAY);
+    assert_eq!(p.effective(&t), Some(2 * DAY));
+    p.per_target.insert("t".into(), Duration::ZERO);
+    assert_eq!(p.effective(&t), Some(Duration::ZERO));
+    p.per_target.insert("other".into(), DAY);
+    assert_eq!(p.effective(&t), Some(Duration::ZERO));
+    // A target with no default and no override has no age requirement.
+    assert_eq!(
+        AgePolicy::default().effective(&target(Path::new("/x"))),
+        None
+    );
+}
+
+#[test]
+fn age_policy_overrides_change_what_a_scan_reports() {
+    let f = fx();
+    write_file(&f.root.join("new.bin"), 10);
+    write_file(&f.root.join("mid.bin"), 20);
+    age_file(&f.root.join("mid.bin"), 3 * DAY);
+    let t = target(&f.root).with_min_age(7 * DAY);
+    let scan_with = |ages: AgePolicy| {
+        scan(
+            std::slice::from_ref(&t),
+            &Policy::empty(),
+            &ScanOptions {
+                ages,
+                ..Default::default()
+            },
+            &NullSink,
+            &CancelToken::new(),
+        )
+        .unwrap()
+        .categories
+        .remove(0)
+    };
+    // Target default (7 days): nothing qualifies.
+    assert_eq!(scan_with(AgePolicy::default()).total_bytes(), 0);
+    // Global 1 day: only the 3-day-old file.
+    let one_day = AgePolicy {
+        all: Some(DAY),
+        ..Default::default()
+    };
+    assert_eq!(scan_with(one_day).total_bytes(), 20);
+    // Per-target zero: everything, including the brand-new file.
+    let mut zero = AgePolicy::default();
+    zero.per_target.insert("t".into(), Duration::ZERO);
+    assert_eq!(scan_with(zero).total_bytes(), 30);
+}
+
+#[test]
+fn age_policy_round_trips_through_json() {
+    let mut p = AgePolicy {
+        all: Some(DAY),
+        ..Default::default()
+    };
+    p.per_target.insert("win.temp".into(), Duration::ZERO);
+    let json = serde_json::to_string(&p).unwrap();
+    assert_eq!(serde_json::from_str::<AgePolicy>(&json).unwrap(), p);
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+#[test]
+fn files_held_open_are_skipped_and_reported() {
+    let f = fx();
+    write_file(&f.root.join("idle.bin"), 10);
+    write_file(&f.root.join("busy.bin"), 25);
+    let _held = fs::File::open(f.root.join("busy.bin")).unwrap();
+    let r = run(&target(&f.root), &Policy::empty());
+    let cat = &r.categories[0];
+    assert_eq!(names(cat, &f.root), ["idle.bin"]);
+    assert_eq!(cat.in_use_files, 1);
+    assert_eq!(cat.in_use_bytes, 25);
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+#[test]
+fn an_in_use_file_stops_its_folder_being_reported_whole() {
+    let f = fx();
+    write_file(&f.root.join("dir/a.bin"), 1);
+    write_file(&f.root.join("dir/b.bin"), 2);
+    let _held = fs::File::open(f.root.join("dir/b.bin")).unwrap();
+    let cat = &run(&target(&f.root), &Policy::empty()).categories[0];
+    assert_eq!(names(cat, &f.root), ["dir/a.bin"]);
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+#[test]
+fn in_use_detection_can_be_turned_off() {
+    let f = fx();
+    write_file(&f.root.join("busy.bin"), 25);
+    let _held = fs::File::open(f.root.join("busy.bin")).unwrap();
+    let r = scan(
+        &[target(&f.root)],
+        &Policy::empty(),
+        &ScanOptions {
+            detect_in_use: false,
+            ..Default::default()
+        },
+        &NullSink,
+        &CancelToken::new(),
+    )
+    .unwrap();
+    assert_eq!(r.categories[0].total_bytes(), 25);
+    assert_eq!(r.categories[0].in_use_files, 0);
 }

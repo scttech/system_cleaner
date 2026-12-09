@@ -3,6 +3,9 @@
 use std::fmt::Write;
 
 use tidy_core::plan::{Risk, ScanCategory, ScanResult};
+use tidy_core::targets::Target;
+
+use crate::age::format_age;
 
 /// Binary units, labelled honestly (KiB/MiB/GiB).
 pub fn human_bytes(bytes: u64) -> String {
@@ -96,8 +99,44 @@ pub fn render_scan(result: &ScanResult, show_items: bool) -> String {
             "Left out of the totals: {skipped} unreadable or special entries, {refused} items refused by the safety layer"
         );
     }
+    let in_use_files: u64 = cats.iter().map(|c| c.in_use_files).sum();
+    let in_use_bytes: u64 = cats.iter().map(|c| c.in_use_bytes).sum();
+    if in_use_files > 0 {
+        let _ = writeln!(
+            out,
+            "Skipped because another program is using them: {in_use_files} files ({})",
+            human_bytes(in_use_bytes)
+        );
+    }
     for s in &result.skipped_targets {
         let _ = writeln!(out, "Not scanned: {} ({})", s.label, s.reason);
+    }
+    out
+}
+
+/// Renders the target list: id, risk, default minimum age, label.
+pub fn render_targets(targets: &[Target]) -> String {
+    let id_w = targets.iter().map(|t| t.id.len()).max().unwrap_or(0).max(2);
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "{:<id_w$}  {:<8}  {:>7}  LABEL",
+        "ID", "RISK", "MIN AGE"
+    );
+    for t in targets {
+        let note = if t.needs_elevation {
+            " (needs admin)"
+        } else {
+            ""
+        };
+        let _ = writeln!(
+            out,
+            "{:<id_w$}  {:<8}  {:>7}  {}{note}",
+            t.id,
+            risk_label(t.risk),
+            format_age(t.min_age),
+            t.label
+        );
     }
     out
 }
@@ -125,6 +164,8 @@ mod tests {
                 .collect(),
             skipped_entries: 0,
             refused_items: 0,
+            in_use_files: 0,
+            in_use_bytes: 0,
         }
     }
 
@@ -188,6 +229,47 @@ mod tests {
         let text = render_scan(&r, false);
         assert!(text.contains("3 unreadable or special entries, 2 items refused"));
         assert!(text.contains("Not scanned: Update cache (needs administrator rights)"));
+    }
+
+    #[test]
+    fn reports_files_skipped_for_being_in_use() {
+        let mut c = cat("Temp", Risk::Safe, &[10]);
+        c.in_use_files = 4;
+        c.in_use_bytes = 2048;
+        let r = ScanResult {
+            categories: vec![c],
+            ..Default::default()
+        };
+        let text = render_scan(&r, false);
+        assert!(text.contains("Skipped because another program is using them: 4 files (2.0 KiB)"));
+        assert!(!render_scan(&ScanResult::default(), false).contains("another program"));
+    }
+
+    #[test]
+    fn targets_table_lists_ids_ages_and_elevation() {
+        use tidy_core::plan::DeleteMode;
+        let a = Target::new(
+            "win.temp",
+            "Temporary files",
+            "d",
+            Risk::Safe,
+            DeleteMode::PermanentCache,
+        )
+        .with_min_age(std::time::Duration::from_secs(86_400));
+        let b = Target::new(
+            "win.wu",
+            "Updates",
+            "d",
+            Risk::Advanced,
+            DeleteMode::PermanentCache,
+        )
+        .needs_elevation();
+        let text = render_targets(&[a, b]);
+        assert!(text.contains("win.temp"));
+        let temp_line = text.lines().find(|l| l.contains("win.temp")).unwrap();
+        assert!(temp_line.contains("1d") && temp_line.contains("safe"));
+        let wu_line = text.lines().find(|l| l.contains("win.wu")).unwrap();
+        assert!(wu_line.contains("none") && wu_line.contains("(needs admin)"));
     }
 
     #[test]

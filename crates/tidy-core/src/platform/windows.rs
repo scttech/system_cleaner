@@ -1,8 +1,10 @@
-use std::ffi::OsString;
-use std::fs::Metadata;
-use std::os::windows::fs::MetadataExt;
+use std::ffi::{OsStr, OsString};
+use std::fs::{Metadata, OpenOptions};
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
+use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
+use crate::inuse::InUse;
 use crate::plan::{DeleteMode, Risk};
 use crate::targets::{
     browser_cache_target, chromium_roots, firefox_roots, Filter, Locations, Target, DAY,
@@ -73,6 +75,35 @@ pub(crate) fn system_protected_exact() -> Vec<PathBuf> {
 
 pub(crate) fn home_protected_subdirs() -> &'static [&'static str] {
     &[".ssh", ".gnupg", ".aws"]
+}
+
+const ERROR_SHARING_VIOLATION: i32 = 32;
+
+pub(crate) fn os_str_to_units(s: &OsStr) -> Vec<u32> {
+    s.encode_wide().map(u32::from).collect()
+}
+
+pub(crate) fn units_to_os_string(units: &[u32]) -> Option<OsString> {
+    let wide: Option<Vec<u16>> = units.iter().map(|&u| u16::try_from(u).ok()).collect();
+    wide.map(|w| OsString::from_wide(&w))
+}
+
+/// Exclusive-share probe: opening with share mode 0 fails with a sharing violation if any
+/// other handle to the file is open.
+pub(crate) struct InUseImpl;
+
+impl InUseImpl {
+    pub(crate) fn new() -> Self {
+        Self
+    }
+
+    pub(crate) fn check(&self, path: &Path) -> InUse {
+        match OpenOptions::new().read(true).share_mode(0).open(path) {
+            Ok(_) => InUse::No,
+            Err(e) if e.raw_os_error() == Some(ERROR_SHARING_VIOLATION) => InUse::Yes,
+            Err(_) => InUse::Unknown,
+        }
+    }
 }
 
 /// Per-user locations on Windows are already private to the user.
