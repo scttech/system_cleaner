@@ -1,0 +1,17 @@
+[package]
+name = "tidy-cli"
+description = "Command-line interface for Tidy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "tidy"
+path = "src/main.rs"
+
+[dependencies]
+tidy-core = { path = "../tidy-core" }
+anyhow.workspace = true
+clap.workspace = true
+tracing-subscriber.workspace = true

@@ -1,0 +1,42 @@
+# CLAUDE.md
+
+Guidance for Claude Code when working in this repository.
+
+## Project
+Cross-platform (Windows, macOS, Linux) system cleanup utility. Rust core (`tidy-core`), CLI (`tidy-cli`), and a Tauri 2 + Svelte GUI. Read `README.md`, `docs/ARCHITECTURE.md`, `docs/SAFETY.md`, and `docs/ROADMAP.md` first. Work through the roadmap in phase order. Update checkboxes as you complete items.
+
+## Hard rules
+- **Safety first.** Never write code that deletes or modifies user files without going through `safety::authorize` and the `AuthorizedPath` type. Do not add bypasses, "force" flags, or shortcuts.
+- **Never run destructive code against real user directories**, including this machine's home, temp, or cache folders. Tests use temp-dir fixtures only (`tempfile` crate). Scans (read-only) against real paths are fine; clean/delete runs are not, unless the user explicitly asks.
+- `tidy-core` must not depend on Tauri or any UI crate.
+- No registry cleaning, no RAM "optimizers", no auto-uninstall, no deleting startup entries (disable/enable only).
+- User-level only. No elevation in v1.
+- No telemetry. No network calls besides the optional update check.
+
+## Conventions
+- Rust 2021+, stable toolchain. `cargo fmt` and `cargo clippy -- -D warnings` must pass.
+- Errors: `thiserror` in libraries, `anyhow` in binaries.
+- Logging: `tracing`. Never log file contents.
+- OS-specific code lives in cfg-gated modules under `platform/`. Keep shared logic OS-agnostic.
+- Prefer small, well-tested functions; the safety module needs the most tests (path escape, symlinks, junctions, protected paths).
+- Frontend: Svelte + TypeScript, no business logic in the UI. The UI only renders state and calls Tauri commands.
+
+## Commands (fill in as the repo is built)
+```
+cargo build --workspace
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all
+cargo run -p tidy-cli -- scan --json
+# GUI (once scaffolded)
+cd app && npm install && npm run tauri dev
+```
+
+## Workflow expectations
+- Before starting a phase, restate the plan briefly and note any deviations from docs/ROADMAP.md.
+- Make the core feature work in the CLI before building its GUI screen.
+- When behavior changes, update the relevant doc in the same change.
+- If unsure whether a path is safe to touch, treat it as protected and ask.
+
+## Decisions
+Resolved in Phase 0: name "Tidy", MIT, Svelte, Win 10+ / macOS 12+ / Ubuntu 22.04+.

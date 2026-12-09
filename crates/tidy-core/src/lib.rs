@@ -1,0 +1,14 @@
+//! Tidy core: all cleanup logic. Must never depend on Tauri or any UI crate.
+
+/// Crate version, for display in the CLI and GUI.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_is_set() {
+        assert!(!VERSION.is_empty());
+    }
+}

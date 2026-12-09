@@ -1,0 +1,10 @@
+[package]
+name = "tidy-core"
+description = "Core logic for Tidy: safety, scanning, cleaning. UI-agnostic."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
