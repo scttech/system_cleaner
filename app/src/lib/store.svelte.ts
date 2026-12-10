@@ -26,6 +26,7 @@ export const app = $state({
   selection: {} as Record<string, SvelteSet<number>>,
   run: null as RunState | null,
   report: null as T.CleanReport | null,
+  crash: null as T.CrashNotice | null,
   error: "" as string,
   notice: "" as string,
 });
@@ -75,6 +76,7 @@ export async function init() {
       api.getSettings(),
     ]);
     app.targets = await api.listTargets().catch(() => []);
+    app.crash = await api.pendingCrash().catch(() => null);
     app.scan = await api.getScan();
     if (app.scan) resetSelection();
   } catch (e) {
@@ -88,6 +90,11 @@ export async function acceptDisclaimer() {
   await api.acceptDisclaimer();
   if (app.disclaimer) app.disclaimer.accepted = true;
   app.settings = await api.getSettings();
+}
+
+export async function dismissCrash() {
+  app.crash = null;
+  await api.dismissCrash().catch(fail);
 }
 
 export async function updateSettings(patch: Partial<T.Settings>) {

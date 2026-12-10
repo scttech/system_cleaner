@@ -23,6 +23,7 @@ This document defines Tidy's safety model and the legal notice shown to users.
 16. **Duplicates: you choose, and one copy always stays.** Tidy never picks duplicates to remove on its own. Before a copy goes to the Trash (never permanent deletion) the executor re-checks that a kept copy still exists with identical content and that the copy is still identical to it; hard links, changed files and files outside the searched folders are left alone.
 11. **Audit log** of every action, viewable by the user.
 12. **User-level only.** No admin/root operations in v1.
+    Crash reports stay on this computer (`crash.json` in Tidy's data folder); nothing is ever sent.
 
 ## Risk levels shown in the UI
 
@@ -40,7 +41,7 @@ This document defines Tidy's safety model and the legal notice shown to users.
 >
 > **You use this software entirely at your own risk.** The authors and contributors are not liable for any loss of data, system instability, or other damages arising from its use.
 >
-> Tidy is designed to be cautious. It previews changes before making them and sends most items to your Trash or Recycle Bin. Still, you are responsible for reviewing what it proposes and for keeping backups of anything important.
+> Tidy is designed to be cautious. It previews changes before making them and, where possible, sends items to your Trash or Recycle Bin. Some items, such as caches and temporary files, are deleted permanently. Still, you are responsible for reviewing what it proposes and for keeping backups of anything important.
 >
 > [ ] I have read and understand this notice and agree to use Tidy at my own risk.
 >
@@ -57,4 +58,4 @@ This document defines Tidy's safety model and the legal notice shown to users.
 > Provided "AS IS" with no warranty or guarantee. Use at your own risk. Review all changes before cleaning and keep backups of important data.
 
 ## Reporting a problem
-Add a `SECURITY.md` / issue template before public release: how to report bugs and how to report a safety-related issue (e.g. unintended deletion).
+See [SECURITY.md](../SECURITY.md) and the issue templates: how to report bugs, unintended deletion, and vulnerabilities.

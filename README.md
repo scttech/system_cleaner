@@ -9,7 +9,9 @@
 
 A cross-platform (Windows, macOS, Linux) system cleanup utility with a polished, friendly GUI. Built with a Rust core and a Tauri 2 shell.
 
-> **Status:** Pre-release. The core, command-line tool and desktop app are working; installers, signing and auto-update (Phase 7) are not done yet. See [ROADMAP.md](docs/ROADMAP.md).
+> **Status:** Pre-release. The core, command-line tool and desktop app are working; installers can be built but are untested and unsigned, and there is no auto-update yet (Phase 7). See [ROADMAP.md](docs/ROADMAP.md).
+
+**Is it safe? What does it delete?** See the [FAQ](docs/FAQ.md). Changes are listed in the [CHANGELOG](CHANGELOG.md).
 
 ## Why
 
@@ -29,7 +31,10 @@ Commercial "PC optimizer" suites inflate their findings ("37,742 issues!") to up
 ```
 cargo run -p tidy-cli -- scan          # read-only
 cd app && npm install && npm run tauri dev   # the desktop app
+cd app && npm run tauri build                # an installer for this OS
 ```
+
+Installers for all three systems can also be built on GitHub: **Actions**, **Installers**, **Run workflow**. They are not code-signed, so your system will warn you before opening them.
 
 The desktop app needs Node.js and Rust (and WebView2 on Windows, preinstalled on Windows 11). Cleaning actions always preview first; see `cargo run -p tidy-cli -- --help` for the command-line tool.
 
@@ -70,7 +75,7 @@ tidy/
 ├─ app/                      # Tauri 2 app (own Cargo workspace; own CI job)
 │  ├─ src-tauri/             # Rust side: commands + events wrapping tidy-core
 │  └─ src/                   # Svelte frontend
-├─ docs/                     # ARCHITECTURE.md, SAFETY.md, ROADMAP.md
+├─ docs/                     # ARCHITECTURE.md, SAFETY.md, ROADMAP.md, QA.md, FAQ.md
 ├─ docker/  scripts/         # disposable Linux container for real-clean end-to-end checks
 ├─ LICENSE
 ├─ README.md  CLAUDE.md

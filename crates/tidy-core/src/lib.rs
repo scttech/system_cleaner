@@ -2,6 +2,7 @@
 
 pub mod audit;
 pub mod clean;
+pub mod crash;
 pub mod dupes;
 pub mod insights;
 pub mod inuse;

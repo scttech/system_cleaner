@@ -1,11 +1,13 @@
 //! Long-running operations: run on a worker thread, stream `progress` events, end with a
 //! `finished` event. The UI cancels with `cancel(op_id)`.
 
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
+use tidy_core::crash::panic_message;
 use tidy_core::scan::{CancelToken, Progress, ProgressSink};
 
 use crate::state::Shared;
@@ -67,7 +69,15 @@ where
             op_id: id.clone(),
             last: Mutex::new(Instant::now() - Duration::from_secs(1)),
         };
-        let result = job(&sink, &cancel);
+        // A panic must still end the operation, or the UI would wait for it forever. The
+        // panic hook has already written the crash report.
+        let result =
+            catch_unwind(AssertUnwindSafe(|| job(&sink, &cancel))).unwrap_or_else(|p| {
+                Err(format!(
+                    "Something went wrong and the operation stopped: {}. Check History and the audit log before trying again.",
+                    panic_message(p.as_ref())
+                ))
+            });
         shared.finish(&id);
         let _ = app.emit(
             "finished",

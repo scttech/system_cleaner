@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { app, init, applyTheme } from "./lib/store.svelte";
+  import { app, init, applyTheme, dismissCrash } from "./lib/store.svelte";
   import type { View } from "./lib/store.svelte";
   import Disclaimer from "./lib/Disclaimer.svelte";
   import Dashboard from "./lib/Dashboard.svelte";
@@ -41,6 +41,18 @@
     </nav>
     <main id="main" tabindex="-1">
       <div class="inner">
+        {#if app.crash}
+          <div class="notice" role="status">
+            <p><strong>Tidy closed unexpectedly or hit an error last time.</strong> A report was saved on this computer only; nothing was sent anywhere. If you were cleaning, check History to see what was done.</p>
+            <details>
+              <summary>Details</summary>
+              <p class="small">{app.crash.report.time} · version {app.crash.report.version} · {app.crash.report.os}</p>
+              <p class="small">{app.crash.report.message}{app.crash.report.location ? ` (${app.crash.report.location})` : ""}</p>
+              <p class="small muted">After you dismiss this, the report is kept at {app.crash.file}</p>
+            </details>
+            <button class="link" onclick={dismissCrash}>Dismiss</button>
+          </div>
+        {/if}
         {#if app.error}
           <div class="error" role="alert">
             {app.error} <button class="link" onclick={() => (app.error = "")}>Dismiss</button>

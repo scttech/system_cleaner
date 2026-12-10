@@ -1,0 +1,24 @@
+name: Unwanted deletion
+description: Tidy removed or changed something it should not have
+title: "[Deletion] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Don't empty your Trash or Recycle Bin yet. This issue is public: remove names and other private details from anything you paste.
+  - type: textarea
+    attributes:
+      label: What was removed or changed?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Matching lines from the audit log
+      description: "`audit.jsonl` in Tidy's data folder."
+      render: text
+  - type: input
+    attributes:
+      label: Tidy version and operating system
+    validations:
+      required: true

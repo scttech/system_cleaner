@@ -120,6 +120,10 @@ Frontend (`app/src`, Svelte 5 + TypeScript): `lib/api.ts` is the only file that 
 ## Error handling and logging
 - `thiserror` for library errors; `anyhow` only in binaries.
 - `tracing` for logs; file appender in the app-data dir. Do not log file contents.
+- Crashes (`crash.rs`): the app installs a panic hook that writes `crash.json` to the app-data dir, and the next launch shows it. Dismissing renames it to `crash-previous.json`. A panic in a background operation is caught so the UI still gets its `finished` event.
+
+## Packaging
+`.github/workflows/installers.yml` builds a per-user NSIS installer (Windows), a universal DMG (macOS) and deb/AppImage (Linux, on Ubuntu 22.04). It runs by hand (artifacts only) or on a `v*` tag, which also creates a draft pre-release with checksums and the matching CHANGELOG section as notes; the tag must match the app version. A person publishes the draft. Nothing is code-signed yet. Test them with [QA.md](QA.md).
 
 ## Testing strategy
 A disposable Linux container (`docker/Dockerfile`, `scripts/e2e-linux.sh`) runs the full suite as a normal user and then a real clean against a synthetic home, including a tampered plan that must be refused. The script refuses to run outside a container.

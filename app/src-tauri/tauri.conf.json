@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Tidy",
-  "version": "0.0.1",
-  "identifier": "dev.tidy.app",
+  "version": "0.1.0",
+  "identifier": "io.github.scttech.tidy",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -27,7 +27,20 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis", "dmg", "deb", "appimage"],
+    "category": "Utility",
+    "license": "MIT",
+    "licenseFile": "../../LICENSE",
+    "shortDescription": "A cautious system cleanup utility",
+    "longDescription": "Tidy finds temporary files, caches and duplicate files, shows you what it found, and removes only what you confirm.",
+    "homepage": "https://github.com/scttech/system_cleaner",
+    "windows": {
+      "nsis": { "installMode": "currentUser" }
+    },
+    "macOS": {
+      "minimumSystemVersion": "12.0",
+      "signingIdentity": "-"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

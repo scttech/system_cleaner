@@ -133,6 +133,10 @@ export interface AppInfo {
   settings_file: string;
   change_journal: string;
 }
+export interface CrashNotice {
+  report: { time: string; version: string; os: string; message: string; location: string | null };
+  file: string;
+}
 export interface DisclaimerInfo {
   version: number;
   title: string;

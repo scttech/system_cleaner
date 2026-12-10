@@ -97,7 +97,8 @@ th { color: var(--muted); font-weight: 600; font-size: .85rem; }
 select, input[type="number"], input[type="text"] { font: inherit; padding: .35rem .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); }
 fieldset { border: 1px solid var(--border); border-radius: 10px; margin: .8rem 0; padding: .6rem 1rem 1rem; }
 legend { padding: 0 .4rem; font-weight: 600; }
-.gate { max-width: 640px; margin: 8vh auto; padding: 0 1.2rem; }
+.gate { max-width: 640px; margin: 4vh auto; padding: 0 1.2rem 2rem; }
+.steps li { margin-bottom: .5rem; }
 @media (max-width: 760px) { .sticky { left: 0; } .shell { grid-template-columns: 1fr; } nav.side { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border); } }
 
 .skip { position: absolute; left: .5rem; top: -4rem; background: var(--accent); color: var(--accent-text); padding: .5rem 1rem; border-radius: 8px; z-index: 100; }

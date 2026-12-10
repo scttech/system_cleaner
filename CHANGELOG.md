@@ -1,0 +1,36 @@
+# Changelog
+
+All notable changes to Tidy are listed here. Versions follow [Semantic Versioning](https://semver.org/).
+
+## [0.1.0] - Unreleased
+
+The first public beta.
+
+**This is beta software. Keep backups of anything important.** Read the [FAQ](https://github.com/scttech/system_cleaner/blob/master/docs/FAQ.md) to see what Tidy removes.
+
+### Installing
+
+The installers are not code-signed yet, so your system will warn you.
+
+- **Windows 10 or later:** run the `.exe`. If SmartScreen appears, choose **More info**, then **Run anyway**.
+- **macOS 12 or later:** open the `.dmg` and drag Tidy to Applications. Try to open it once, then go to **System Settings**, **Privacy & Security**, and choose **Open Anyway**.
+- **Linux (Ubuntu 22.04 or later):** install the `.deb`, or make the `.AppImage` executable and run it.
+
+You can check a download against `SHA256SUMS.txt`.
+
+### Added
+
+- Cleanup of temporary files, browser caches, trash, logs and crash reports. Nothing changes until you review and confirm.
+- Developer caches (npm, Yarn, pnpm, pip, Cargo, Gradle, Maven, Go, NuGet, JetBrains, Playwright, Puppeteer), each showing what it costs to rebuild. None are selected for you.
+- Duplicate file finder that always keeps at least one copy and moves the rest to the Trash.
+- Startup manager that switches programs off and on without deleting anything.
+- History with undo for startup and registry changes, and an audit log of every action.
+- Read-only reports on memory use, stale registry entries and broken shortcuts.
+- Desktop app with light and dark themes, and a command-line tool (built from source).
+- Opt-in cleanup of stale registry entries on Windows, command line only, backed up and undoable.
+
+### Known limitations
+
+- Cleaning that needs administrator rights is not supported.
+- On macOS, Tidy cannot tell whether a file is in use. Close other apps before cleaning.
+- No automatic updates. New versions have to be downloaded by hand.

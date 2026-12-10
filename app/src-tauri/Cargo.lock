@@ -3515,7 +3515,7 @@ dependencies = [
 
 [[package]]
 name = "tidy-app"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3528,7 +3528,7 @@ dependencies = [
 
 [[package]]
 name = "tidy-core"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "blake3",
  "dirs 6.0.0",

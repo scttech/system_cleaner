@@ -15,7 +15,7 @@ use crate::plan::PlanPath;
 use crate::scan::AgePolicy;
 
 /// Bump when the disclaimer text changes: everyone is asked to accept it again.
-pub const DISCLAIMER_VERSION: u32 = 1;
+pub const DISCLAIMER_VERSION: u32 = 2;
 
 pub const DISCLAIMER_TITLE: &str = "Important: please read.";
 
@@ -23,7 +23,7 @@ pub const DISCLAIMER_TITLE: &str = "Important: please read.";
 pub const DISCLAIMER_PARAGRAPHS: &[&str] = &[
     "This software is provided \"AS IS\", without warranty of any kind, express or implied, including but not limited to warranties of merchantability, fitness for a particular purpose, and non-infringement. There is no guarantee that it will be error-free or that it will not remove files you wanted to keep.",
     "You use this software entirely at your own risk. The authors and contributors are not liable for any loss of data, system instability, or other damages arising from its use.",
-    "Tidy is designed to be cautious. It previews changes before making them and sends most items to your Trash or Recycle Bin. Still, you are responsible for reviewing what it proposes and for keeping backups of anything important.",
+    "Tidy is designed to be cautious. It previews changes before making them and, where possible, sends items to your Trash or Recycle Bin. Some items, such as caches and temporary files, are deleted permanently. Still, you are responsible for reviewing what it proposes and for keeping backups of anything important.",
 ];
 
 pub const DISCLAIMER_CHECKBOX: &str =

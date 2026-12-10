@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 use tidy_core::audit::AuditLog;
 use tidy_core::clean::{ExecOptions, Executor, OsDisposer};
+use tidy_core::crash::{self, CrashReport, CrashStore};
 use tidy_core::dupes::{self, DupeExecutor, DupeOptions, DupeResult};
 use tidy_core::insights;
 use tidy_core::journal::Change;
@@ -84,6 +85,32 @@ fn accept_disclaimer(s: State<'_, Shared>) -> Res<()> {
     let mut cur = s.settings.load();
     cur.accept_disclaimer();
     s.settings.save(&cur).map_err(err)
+}
+
+/// The crash report from an earlier run, if the person has not dismissed it yet.
+#[tauri::command]
+fn pending_crash() -> Option<CrashNotice> {
+    let store = CrashStore::open_default()?;
+    let report = store.pending()?;
+    Some(CrashNotice {
+        report,
+        file: store.dismissed_path().display().to_string(),
+    })
+}
+
+#[derive(Serialize)]
+struct CrashNotice {
+    report: CrashReport,
+    /// Where the report will be after it is dismissed.
+    file: String,
+}
+
+#[tauri::command]
+fn dismiss_crash() -> Res<()> {
+    match CrashStore::open_default() {
+        Some(store) => store.dismiss().map_err(err),
+        None => Ok(()),
+    }
 }
 
 #[tauri::command]
@@ -471,6 +498,10 @@ async fn get_insights() -> Res<InsightsReply> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // First, so that a failure during startup is recorded too.
+    if let Some(store) = CrashStore::open_default() {
+        crash::install_hook(store);
+    }
     let shared = Shared::new().expect("could not locate the application data folder");
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -479,6 +510,8 @@ pub fn run() {
             app_info,
             get_disclaimer,
             accept_disclaimer,
+            pending_crash,
+            dismiss_crash,
             get_settings,
             save_settings,
             list_targets,
