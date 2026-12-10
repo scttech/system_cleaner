@@ -11,7 +11,7 @@ This document defines Tidy's safety model and the legal notice shown to users.
 5. **Protected paths are untouchable.** System directories, drive roots, the home directory root, and user document folders (Documents, Pictures, Desktop, etc.) are never candidates for junk cleanup. Duplicate finding may include them only when the user explicitly selects them as roots.
 6. **No symlink or junction escape.** Never follow links out of a target root.
 7. **Reversible by default.** Anything that is not pure cache goes to the Trash or Recycle Bin.
-8. **Never delete startup entries.** Disable and enable only.
+8. **Never delete startup entries.** Disable and enable only. Tidy does not uninstall programs either: it can show which installed program an entry belongs to and open the system's uninstall screen, where you decide.
 9. **Duplicates:** never auto-select; always keep at least one copy per group (enforced in core).
 10. **Skip, don't force.** In-use or locked files are skipped and reported.
 13. **Dry-run is the default.** `tidy clean` changes nothing unless `--yes` is given.

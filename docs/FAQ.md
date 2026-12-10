@@ -116,6 +116,12 @@ Yes, if you give it a mail account to send with. Turn on **Email me what each sc
 
 Most providers need an **app password**, created in your account's security settings, instead of your normal password. Some, including many Outlook.com and work accounts, no longer allow signing in with a password at all; Tidy cannot send through those.
 
+## Can it uninstall a program I do not use?
+
+Not itself. On Windows, the **Startup** screen shows which installed program each entry belongs to, with an **Uninstall…** link that opens Windows' own list of installed apps. A program's uninstaller knows how to remove it properly.
+
+The same screen warns you if a program is installed in more than one version, which often means an old one was left behind. Things that are meant to sit side by side, such as Python, Java and Microsoft runtimes, are not flagged.
+
 ## How do I update it?
 
 Open **About** and press **Check for updates**. If there is a new version, you can read what changed and press **Install and restart**. Tidy can also check each time it starts; that is off unless you turn it on, and it never installs anything without asking. If you installed the Linux `.deb`, download the new one from the releases page.

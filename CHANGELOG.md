@@ -26,6 +26,7 @@ You can check a download against `SHA256SUMS.txt`.
 - Show any duplicate or large file in Explorer or Finder.
 - Search and sort on the Review and Duplicates screens.
 - A summary of how much space you have freed, month by month.
+- The Startup screen shows which program each entry belongs to, with a shortcut to uninstall it through Windows, and warns about programs installed in more than one version (Windows).
 - Updates from inside the app: check when you like (or at startup, if you turn that on), and install with one click. Updates are signed.
 - Old files finder: large files that have not changed in a long time, moved to the Trash only if you choose them.
 - Scheduled scans (daily, weekly or monthly) that never clean by themselves, with an optional email report sent through your own mail account.

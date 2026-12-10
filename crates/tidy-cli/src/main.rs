@@ -274,7 +274,8 @@ fn cmd_startup(cmd: StartupCmd) -> Result<ExitCode> {
             if json {
                 println!("{}", serde_json::to_string_pretty(&entries)?);
             } else {
-                print!("{}", render::render_startup(&entries));
+                let programs = tidy_core::insights::programs::report(&entries);
+                print!("{}", render::render_startup(&entries, &programs));
             }
             return Ok(ExitCode::SUCCESS);
         }

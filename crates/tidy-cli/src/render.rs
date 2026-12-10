@@ -407,7 +407,10 @@ pub fn render_insights(
 }
 
 /// Renders startup entries as a table. Disabled entries are marked, machine-wide ones noted.
-pub fn render_startup(entries: &[tidy_core::startup::StartupEntry]) -> String {
+pub fn render_startup(
+    entries: &[tidy_core::startup::StartupEntry],
+    programs: &tidy_core::insights::programs::ProgramReport,
+) -> String {
     use tidy_core::startup::Scope;
     let mut out = String::new();
     if entries.is_empty() {
@@ -439,6 +442,24 @@ pub fn render_startup(entries: &[tidy_core::startup::StartupEntry]) -> String {
                 &e.command
             }
         );
+        if let Some(name) = programs.by_entry.get(&e.id) {
+            let _ = writeln!(out, "      installed as: {name}");
+        }
+    }
+    if !programs.several_versions.is_empty() {
+        let _ = writeln!(out, "\nInstalled in more than one version:");
+        for group in &programs.several_versions {
+            for (i, p) in group.iter().enumerate() {
+                let newest = if i == 0 { "  (newest)" } else { "" };
+                let gone = if p.files_missing {
+                    "  (files are missing)"
+                } else {
+                    ""
+                };
+                let _ = writeln!(out, "  {} [{}]{newest}{gone}", p.name, p.version);
+            }
+            let _ = writeln!(out);
+        }
     }
     let _ = writeln!(
         out,

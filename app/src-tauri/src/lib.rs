@@ -869,6 +869,24 @@ fn list_startup() -> Res<Vec<StartupEntry>> {
         .map_err(err)
 }
 
+/// Which installed program each startup entry belongs to, and programs installed twice.
+#[tauri::command]
+async fn startup_programs() -> Res<insights::programs::ProgramReport> {
+    let entries = list_startup()?;
+    tauri::async_runtime::spawn_blocking(move || insights::programs::report(&entries))
+        .await
+        .map_err(err)
+}
+
+/// Opens the system's own list of installed programs. Tidy does not uninstall anything.
+#[tauri::command]
+fn open_installed_apps() -> Res<()> {
+    if !cfg!(windows) {
+        return Err("This is only available on Windows.".into());
+    }
+    tauri_plugin_opener::open_url("ms-settings:appsfeatures", None::<&str>).map_err(err)
+}
+
 #[tauri::command]
 fn set_startup(s: State<'_, Shared>, id: String, enabled: bool) -> Res<()> {
     let backend = startup::backend().ok_or("startup entries are not supported on this system")?;
@@ -997,6 +1015,8 @@ pub fn run() {
             remove_shortcuts,
             list_startup,
             set_startup,
+            startup_programs,
+            open_installed_apps,
             cleanup_summary,
             history,
             undo_change,

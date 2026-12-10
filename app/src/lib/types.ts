@@ -126,6 +126,15 @@ export interface Settings {
   schedule: ScheduleSettings;
   check_updates: boolean;
 }
+export interface InstalledVersion {
+  name: string;
+  version: string;
+  files_missing: boolean;
+}
+export interface ProgramReport {
+  by_entry: Record<string, string>;
+  several_versions: InstalledVersion[][];
+}
 export interface UpdateSupport {
   problem: string | null;
   download_page: string;
