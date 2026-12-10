@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { SvelteSet } from "svelte/reactivity";
   import { app, dupes, dupePicked, dupeKey, dupeSavings, findDupes, removeDupes, suggestDupes, reveal, revealLabel } from "./store.svelte";
   import { api, pickFolders } from "./api";
   import { dateText, humanBytes, pathText } from "./format";
   import Modal from "./Modal.svelte";
   import RunProgress from "./RunProgress.svelte";
   import ReportView from "./ReportView.svelte";
+  import FilePreview from "./FilePreview.svelte";
   import { GROUP_SORTS, listGroups, type GroupSort } from "./listing";
 
   const SIZES = [
@@ -50,8 +52,15 @@
     showReport = true;
     await removeDupes(dry);
   }
+  /** Groups that are expanded, by content hash: their previews are loaded. */
+  const opened = new SvelteSet<string>();
+  function setOpen(hash: string, open: boolean) {
+    if (open) opened.add(hash);
+    else opened.delete(hash);
+  }
   async function search() {
     showReport = false;
+    opened.clear();
     await findDupes();
   }
 </script>
@@ -113,12 +122,13 @@
 
     {#each onScreen as gi (result.groups[gi].hash)}
       {@const g = result.groups[gi]}
-      <details class="cat">
+      <details class="cat" open={opened.has(g.hash)} ontoggle={(e) => setOpen(g.hash, e.currentTarget.open)}>
         <summary>
           <span class="grow"><strong>{g.files.length} copies</strong> of a {humanBytes(g.bytes_each)} file</span>
           <span class="muted small">{humanBytes(g.bytes_each * (g.files.length - 1))} reclaimable</span>
         </summary>
         <div class="items">
+          <FilePreview group={gi} open={opened.has(g.hash)} />
           {#each g.files as f, fi}
             <div class="item">
               <label class="item grow">

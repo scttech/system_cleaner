@@ -21,6 +21,7 @@ use tidy_core::dupes::{self, DupeExecutor, DupeOptions, DupeResult};
 use tidy_core::insights;
 use tidy_core::journal::Change;
 use tidy_core::plan::{CleanPlan, CleanReport, DeleteMode, PlanItem, ScanResult, PLAN_VERSION};
+use tidy_core::preview::{self, Preview};
 use tidy_core::safety::Policy;
 use tidy_core::scan::{scan, ScanOptions};
 use tidy_core::settings::{self, Settings};
@@ -569,6 +570,26 @@ fn usage_largest(s: State<'_, Shared>) -> Vec<usage::LargeFile> {
         .unwrap_or_default()
 }
 
+/// A look at the contents of a duplicate group. Every copy is identical, so the first one
+/// that is still there will do.
+#[tauri::command]
+async fn preview_dupe(s: State<'_, Shared>, group: usize) -> Res<Preview> {
+    let paths: Vec<PathBuf> = s
+        .dupes
+        .lock()
+        .unwrap()
+        .as_ref()
+        .and_then(|(r, _)| r.groups.get(group))
+        .map(|g| g.files.iter().map(|f| f.path.0.clone()).collect())
+        .ok_or("that duplicate group no longer exists")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = paths.iter().find(|p| p.is_file()).unwrap_or(&paths[0]);
+        preview::preview(path)
+    })
+    .await
+    .map_err(err)
+}
+
 // ---- Show in the file manager ---------------------------------------------------------
 
 /// Opens the folder holding `path` with it highlighted. Never opens or runs the item.
@@ -708,6 +729,7 @@ pub fn run() {
             start_usage,
             usage_view,
             usage_largest,
+            preview_dupe,
             reveal_dupe,
             reveal_usage,
             list_startup,

@@ -84,7 +84,7 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
   - [x] Dashboard: one big Scan button, category cards with real sizes, rebuild cost and warnings, optional read-only insights
   - [x] Review: expandable categories, tri-state category checkboxes, per-item checkboxes (largest first, paged), risk badges, confirmation dialog with Preview only / Clean now
   - [x] Clean: progress, cancel, result summary (freed space, items left alone and why)
-  - [x] Duplicates: folder picker, grouped view, oldest/newest/shortest suggestions (decided by the core), last copy of a group locked, confirmation. Not done: file content preview (paths, sizes and dates only)
+  - [x] Duplicates: folder picker, grouped view, oldest/newest/shortest suggestions (decided by the core), last copy of a group locked, confirmation. File preview (images and the start of text files) added later
   - [x] Startup: list and on/off switches with confirmation, undo via History. Plain-English explanation is generic; there are no per-program descriptions (no reliable source)
   - [x] History: reversible changes, preview then undo (refused if changed since)
   - [x] Settings: theme, in-use detection, Advanced categories, minimum ages (global and per category), excluded folders, where the audit log, undo journal and settings live (shown, not openable)
@@ -109,7 +109,7 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
 - [ ] Next features, in order (small to large):
   - [x] Show in Explorer / Finder from Duplicates and Disk space
   - [x] Search and sort on Review and Duplicates
-  - [ ] File preview for duplicates
+  - [x] File preview for duplicates (images and text)
   - [ ] Cleanup summary: space freed over time, from the audit log
   - [ ] Old files finder (large files untouched for a year)
   - [ ] Scheduled scan reminder (never cleans by itself)

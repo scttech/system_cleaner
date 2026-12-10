@@ -11,6 +11,7 @@ pub mod inuse;
 pub mod journal;
 pub mod plan;
 mod platform;
+pub mod preview;
 pub mod regclean;
 pub mod safety;
 pub mod scan;

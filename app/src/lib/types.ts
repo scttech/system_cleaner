@@ -201,6 +201,11 @@ export interface UsageView {
   entries: UsageEntry[];
   skipped: number;
 }
+export type Preview =
+  | { kind: "image"; mime: string; base64: string }
+  | { kind: "text"; text: string; truncated: boolean }
+  | { kind: "unavailable"; reason: string };
+
 export interface LargeFile {
   id: number;
   path: string;

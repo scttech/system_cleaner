@@ -130,6 +130,8 @@ Frontend (`app/src`, Svelte 5 + TypeScript): `lib/api.ts` is the only file that 
 
 "Show in Explorer/Finder" takes a node id or a duplicate group and file index, never a path, and only reveals the item (`tauri-plugin-opener`, called from Rust).
 
+`preview.rs` shows the start of a text file or an image (up to 15 MB), judged by content rather than name. The app asks by duplicate group index, and contents are never logged. SVG is shown as text, not rendered.
+
 ## Advanced settings
 `advanced.rs` holds the rules a person may change (duplicate skips, which Safe categories start ticked, Trash instead of permanent delete, size of the largest-files list) and applies them to targets and duplicate options. They are used by the app; the CLI has its own flags. Changing a delete mode discards the stored scan.
 
