@@ -3,7 +3,7 @@ import { SvelteSet } from "svelte/reactivity";
 import { api, runOp } from "./api";
 import type * as T from "./types";
 
-export type View = "dashboard" | "review" | "disk" | "duplicates" | "startup" | "history" | "settings" | "about";
+export type View = "dashboard" | "review" | "disk" | "duplicates" | "shortcuts" | "startup" | "history" | "settings" | "about";
 
 export interface RunState {
   kind: "scan" | "clean" | "dupes-find" | "dupes-remove" | "usage";
@@ -302,6 +302,40 @@ export async function measureUsage(root: string) {
 export async function openUsageFolder(id: number) {
   const view = await api.usageView(id);
   if (view) usage.view = view;
+}
+
+// ---- broken shortcuts -------------------------------------------------------------------
+
+export const shortcuts = $state({
+  result: null as T.ShortcutReport | null,
+  report: null as T.CleanReport | null,
+  busy: false,
+});
+
+export async function findShortcuts() {
+  app.error = "";
+  shortcuts.report = null;
+  shortcuts.busy = true;
+  try {
+    shortcuts.result = await api.findShortcuts();
+  } catch (e) {
+    fail(e);
+  } finally {
+    shortcuts.busy = false;
+  }
+}
+
+export async function removeShortcuts(indices: number[], dryRun: boolean) {
+  app.error = "";
+  shortcuts.busy = true;
+  try {
+    shortcuts.report = await api.removeShortcuts(indices, dryRun);
+    if (!dryRun) shortcuts.result = await api.findShortcuts();
+  } catch (e) {
+    fail(e);
+  } finally {
+    shortcuts.busy = false;
+  }
 }
 
 /** What the system calls "show this file in its folder". */

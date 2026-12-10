@@ -2,6 +2,7 @@ mod age;
 mod changes_cmd;
 mod dupes_cmd;
 mod render;
+mod shortcuts_cmd;
 mod usage_cmd;
 
 use std::path::PathBuf;
@@ -126,6 +127,9 @@ enum Command {
     /// Opt-in cleanup of stale registry entries (current user only), with backup and undo.
     #[command(subcommand)]
     Registry(RegistryCmd),
+    /// Find shortcuts that point nowhere, and remove them if you want (Windows).
+    #[command(subcommand)]
+    Shortcuts(ShortcutsCmd),
     /// List changes that can be undone.
     History {
         /// Print as JSON.
@@ -160,6 +164,21 @@ enum Command {
     },
     /// List the cleanup targets, their ids, risk levels and default minimum ages.
     Targets,
+}
+
+#[derive(Subcommand)]
+enum ShortcutsCmd {
+    /// Show broken shortcuts. Read-only.
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Move your broken shortcuts to the Recycle Bin. Without --yes this is a preview.
+    Clean {
+        /// Actually move them.
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -337,6 +356,8 @@ fn main() -> Result<ExitCode> {
         Command::Registry(RegistryCmd::Clean { yes }) => {
             changes_cmd::cmd_registry_clean(yes, DISCLAIMER)
         }
+        Command::Shortcuts(ShortcutsCmd::List { json }) => shortcuts_cmd::cmd_list(json),
+        Command::Shortcuts(ShortcutsCmd::Clean { yes }) => shortcuts_cmd::cmd_clean(yes),
         Command::History { json } => changes_cmd::cmd_history(json),
         Command::Usage { path, top, json } => usage_cmd::cmd_usage(&path, top, json),
         Command::Undo { id, yes } => changes_cmd::cmd_undo(&id, yes),

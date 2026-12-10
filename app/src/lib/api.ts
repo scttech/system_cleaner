@@ -37,6 +37,9 @@ export const api = {
   startUsage: (root: string) => invoke<string>("start_usage", { root }),
   usageView: (id: number) => invoke<T.UsageView | null>("usage_view", { id }),
   usageLargest: () => invoke<T.LargeFile[]>("usage_largest"),
+  findShortcuts: () => invoke<T.ShortcutReport>("find_shortcuts"),
+  removeShortcuts: (indices: number[], dryRun: boolean) =>
+    invoke<T.CleanReport>("remove_shortcuts", { indices, dryRun }),
   listStartup: () => invoke<T.StartupEntry[]>("list_startup"),
   setStartup: (id: string, enabled: boolean) => invoke<void>("set_startup", { id, enabled }),
   history: () => invoke<T.Change[]>("history"),

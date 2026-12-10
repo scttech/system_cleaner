@@ -6,6 +6,7 @@
   import Dashboard from "./lib/Dashboard.svelte";
   import Review from "./lib/Review.svelte";
   import DiskSpace from "./lib/DiskSpace.svelte";
+  import Shortcuts from "./lib/Shortcuts.svelte";
   import Duplicates from "./lib/Duplicates.svelte";
   import Startup from "./lib/Startup.svelte";
   import History from "./lib/History.svelte";
@@ -18,6 +19,7 @@
     ["review", "Review"],
     ["disk", "Disk space"],
     ["duplicates", "Duplicates"],
+    ["shortcuts", "Shortcuts"],
     ["startup", "Startup"],
     ["history", "History"],
     ["settings", "Settings"],
@@ -40,7 +42,8 @@
   <div class="shell">
     <nav class="side" aria-label="Main">
       <div class="brand"><img src={icon} alt="" width="36" height="36" />Tidy</div>
-      {#each NAV as [v, label]}
+      <!-- Shortcut files are a Windows thing. -->
+      {#each NAV.filter(([v]) => v !== "shortcuts" || app.info?.os === "windows") as [v, label]}
         <button aria-current={app.view === v ? "page" : undefined} onclick={() => { app.view = v; app.notice = ""; }}>{label}</button>
       {/each}
     </nav>
@@ -67,6 +70,7 @@
         {#if app.view === "dashboard"}<Dashboard />
         {:else if app.view === "review"}<Review />
         {:else if app.view === "disk"}<DiskSpace />
+        {:else if app.view === "shortcuts"}<Shortcuts />
         {:else if app.view === "duplicates"}<Duplicates />
         {:else if app.view === "startup"}<Startup />
         {:else if app.view === "history"}<History />

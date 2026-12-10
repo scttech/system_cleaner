@@ -68,6 +68,10 @@ All are **Review**, and only files older than a week are included.
 
 Folders whose name starts with a dot (such as `.git` or `.vscode`), `node_modules`, app data and system folders. Programs keep identical copies there on purpose, and removing one can break them. If you want to search one of these, add it as its own folder.
 
+## Can it remove broken shortcuts?
+
+Yes, on Windows, on the **Shortcuts** screen. You choose which ones, and they go to the Recycle Bin. Tidy only touches shortcuts in your own Desktop, Start Menu and Recent files. It leaves alone anything that runs at startup, is shared by all users, or points to a drive that isn't connected.
+
 ## Will it make my computer faster?
 
 Mostly no. It frees disk space. That helps if your disk is nearly full, but removing caches can make things slightly slower until they are rebuilt. Switching off startup programs you don't need can make signing in quicker.

@@ -25,6 +25,7 @@ You can check a download against `SHA256SUMS.txt`.
 - Disk space view: a treemap of what is taking up room, and the largest files. Read-only.
 - Show any duplicate or large file in Explorer or Finder.
 - Search and sort on the Review and Duplicates screens.
+- Remove broken shortcuts you choose (Windows); they go to the Recycle Bin.
 - Preview images and text files when comparing duplicates.
 - Duplicate file finder that always keeps at least one copy and moves the rest to the Trash.
 - Startup manager that switches programs off and on without deleting anything.

@@ -206,6 +206,14 @@ export type Preview =
   | { kind: "text"; text: string; truncated: boolean }
   | { kind: "unavailable"; reason: string };
 
+export type ShortcutLocation = "Desktop" | "StartMenu" | "Recent";
+export interface ShortcutReport {
+  checked: number;
+  not_judged: number;
+  broken: { shortcut: RawPath; target: string; location: ShortcutLocation; removable: boolean }[];
+  note: string;
+}
+
 export interface LargeFile {
   id: number;
   path: string;

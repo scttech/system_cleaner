@@ -110,6 +110,7 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
   - [x] Show in Explorer / Finder from Duplicates and Disk space
   - [x] Search and sort on Review and Duplicates
   - [x] File preview for duplicates (images and text)
+  - [x] Broken shortcut cleanup (Windows): `tidy shortcuts`, and a Shortcuts screen
   - [ ] Cleanup summary: space freed over time, from the audit log
   - [ ] Old files finder (large files untouched for a year)
   - [ ] Scheduled scan reminder (never cleans by itself)

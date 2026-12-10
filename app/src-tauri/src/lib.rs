@@ -25,6 +25,7 @@ use tidy_core::preview::{self, Preview};
 use tidy_core::safety::Policy;
 use tidy_core::scan::{scan, ScanOptions};
 use tidy_core::settings::{self, Settings};
+use tidy_core::shortcut_clean::{self, ShortcutDirs};
 use tidy_core::startup::{self, StartupEntry};
 use tidy_core::targets::{self, Locations};
 use tidy_core::undo::{self, UndoFailure, UndoSummary};
@@ -625,6 +626,54 @@ fn reveal_usage(s: State<'_, Shared>, id: usize) -> Res<()> {
     reveal(&path)
 }
 
+// ---- Broken shortcuts ------------------------------------------------------------------
+
+#[tauri::command]
+async fn find_shortcuts(s: State<'_, Shared>) -> Res<insights::shortcuts::ShortcutReport> {
+    let report = tauri::async_runtime::spawn_blocking(insights::shortcuts::report)
+        .await
+        .map_err(err)?
+        .ok_or("broken shortcuts are only checked on Windows")?;
+    *s.shortcuts.lock().unwrap() = Some(report.clone());
+    Ok(report)
+}
+
+/// Moves the chosen shortcuts (positions in the last report) to the Recycle Bin.
+#[tauri::command]
+async fn remove_shortcuts(
+    s: State<'_, Shared>,
+    indices: Vec<usize>,
+    dry_run: bool,
+) -> Res<CleanReport> {
+    let cfg = s.settings().load();
+    let paths: Vec<PathBuf> = {
+        let guard = s.shortcuts.lock().unwrap();
+        let report = guard.as_ref().ok_or("look for broken shortcuts first")?;
+        indices
+            .iter()
+            .filter_map(|&i| report.broken.get(i))
+            .filter(|b| b.removable && !cfg.is_excluded(&b.shortcut.0))
+            .map(|b| b.shortcut.0.clone())
+            .collect()
+    };
+    let dirs = ShortcutDirs::system().ok_or("shortcuts are only cleaned on Windows")?;
+    let audit = AuditLog::open_default().map_err(err)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        shortcut_clean::remove(
+            &paths,
+            &dirs,
+            &Policy::for_selected_roots(),
+            &OsDisposer,
+            &audit,
+            dry_run,
+            &tidy_core::scan::CancelToken::new(),
+        )
+        .map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
 // ---- Startup, history, insights ------------------------------------------------------
 
 #[tauri::command]
@@ -732,6 +781,8 @@ pub fn run() {
             preview_dupe,
             reveal_dupe,
             reveal_usage,
+            find_shortcuts,
+            remove_shortcuts,
             list_startup,
             set_startup,
             history,

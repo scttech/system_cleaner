@@ -1,12 +1,12 @@
 //! Broken-shortcut report (read-only). Windows `.lnk` files whose target no longer exists.
 //!
-//! Tidy never deletes or edits shortcuts: this only lists them. Most are harmless leftovers
-//! from uninstalled programs, they cost a few hundred bytes each, and they do not slow the
-//! PC down.
+//! This module only looks. Removing the ones a person picks is done by
+//! [`crate::shortcut_clean`].
 //!
-//! A shortcut is only called broken when it has a plain local target and the OS says that
-//! target is *not found*. Shortcuts to network locations, apps (shell items), or whose
-//! target cannot be read reliably are left out rather than guessed about.
+//! A shortcut is only called broken when it has a plain local target, the drive that target
+//! is on is there, and the OS says the target is *not found*. Shortcuts to network
+//! locations, unplugged drives, apps (shell items), or whose target cannot be read reliably
+//! are left out rather than guessed about.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -29,6 +29,9 @@ pub struct BrokenShortcut {
     pub shortcut: PlanPath,
     pub target: String,
     pub location: Location,
+    /// Whether Tidy can remove it if asked (see [`crate::shortcut_clean`]).
+    #[serde(default)]
+    pub removable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,7 +53,7 @@ impl ShortcutReport {
     }
 }
 
-const NOTE: &str = "Broken shortcuts are harmless leftovers, usually from uninstalled programs. They do not slow your PC down, and the Recent list is just history Windows trims itself. Tidy only reports them and never deletes shortcuts; you can remove the Desktop and Start Menu ones by hand if you like.";
+const NOTE: &str = "Broken shortcuts are harmless leftovers, usually from uninstalled programs. They do not slow your PC down, and the Recent list is just history Windows trims itself. Tidy only removes them if you ask, and moves them to the Recycle Bin.";
 const MAX_LNK_BYTES: u64 = 1 << 20;
 const MAX_DEPTH: usize = 8;
 
@@ -126,6 +129,28 @@ pub fn parse_lnk_target(bytes: &[u8]) -> Option<String> {
     Some(String::from_utf8_lossy(base).into_owned() + &String::from_utf8_lossy(suffix))
 }
 
+pub(crate) fn is_lnk(p: &Path) -> bool {
+    p.extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk"))
+}
+
+/// Whether the drive (or filesystem root) that `target` is on can be seen at all. A file on
+/// an unplugged drive is not "gone".
+fn drive_present(target: &Path) -> bool {
+    use std::path::Component;
+    let root: PathBuf = target
+        .components()
+        .take_while(|c| matches!(c, Component::Prefix(_) | Component::RootDir))
+        .collect();
+    !root.as_os_str().is_empty() && root.exists()
+}
+
+/// What the shortcut at `path` points to, if that is definitely gone.
+pub(crate) fn broken_target(path: &Path) -> Option<String> {
+    let target = parse_lnk_target(&fs::read(path).ok()?)?;
+    let t = Path::new(&target);
+    (drive_present(t) && definitely_missing(t)).then_some(target)
+}
+
 fn collect(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     let Ok(rd) = fs::read_dir(dir) else { return };
     for e in rd.flatten() {
@@ -138,10 +163,7 @@ fn collect(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
             if depth < MAX_DEPTH {
                 collect(&p, depth + 1, out);
             }
-        } else if md.is_file()
-            && md.len() <= MAX_LNK_BYTES
-            && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk"))
-        {
+        } else if md.is_file() && md.len() <= MAX_LNK_BYTES && is_lnk(&p) {
             out.push(p);
         }
     }
@@ -163,10 +185,12 @@ pub fn scan_dirs(dirs: &[(Location, PathBuf)]) -> ShortcutReport {
             r.checked += 1;
             let target = fs::read(&f).ok().and_then(|b| parse_lnk_target(&b));
             match target {
+                Some(t) if !drive_present(Path::new(&t)) => r.not_judged += 1,
                 Some(t) if definitely_missing(Path::new(&t)) => r.broken.push(BrokenShortcut {
                     shortcut: f.into(),
                     target: t,
                     location: *loc,
+                    removable: false,
                 }),
                 Some(_) => {}
                 None => r.not_judged += 1,
@@ -203,7 +227,13 @@ pub fn report() -> Option<ShortcutReport> {
                 a.join("Microsoft").join("Windows").join("Recent"),
             ));
         }
-        Some(scan_dirs(&dirs))
+        let mut r = scan_dirs(&dirs);
+        if let Some(own) = crate::shortcut_clean::ShortcutDirs::system() {
+            for b in &mut r.broken {
+                b.removable = own.allows(&b.shortcut.0);
+            }
+        }
+        Some(r)
     }
     #[cfg(not(windows))]
     {
@@ -212,11 +242,11 @@ pub fn report() -> Option<ShortcutReport> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Builds a minimal `.lnk` with a local target. `unicode` adds the Unicode path fields.
-    fn lnk(base: &str, suffix: &str, unicode: bool, id_list: bool) -> Vec<u8> {
+    pub(crate) fn lnk(base: &str, suffix: &str, unicode: bool, id_list: bool) -> Vec<u8> {
         let mut out = vec![0u8; 0x4C];
         out[0] = 0x4C;
         let mut flags = 0x2u32;
@@ -326,7 +356,26 @@ mod tests {
         assert_eq!(r.count(Location::Desktop), 1);
         assert_eq!(r.count(Location::Recent), 1);
         assert_eq!(r.broken[0].target, gone.to_string_lossy());
-        assert!(r.note.contains("never deletes"));
+        assert!(r.note.contains("only removes them if you ask"));
+    }
+
+    #[test]
+    fn a_target_on_a_drive_that_is_not_there_is_not_called_broken() {
+        assert!(drive_present(&std::env::temp_dir().join("nothing-here")));
+        assert!(!drive_present(Path::new("relative/path")));
+        #[cfg(windows)]
+        {
+            let used = crate::platform::local_drives();
+            let free = ('D'..='Z')
+                .map(|c| PathBuf::from(format!("{c}:\\")))
+                .find(|d| !used.contains(d) && !d.exists())
+                .expect("an unused drive letter");
+            let d = tempfile::tempdir().unwrap();
+            let target = free.join("app.exe").to_string_lossy().into_owned();
+            fs::write(d.path().join("usb.lnk"), lnk(&target, "", true, false)).unwrap();
+            let r = scan_dirs(&[(Location::Desktop, d.path().to_path_buf())]);
+            assert_eq!((r.broken.len(), r.not_judged), (0, 1));
+        }
     }
 
     #[test]
