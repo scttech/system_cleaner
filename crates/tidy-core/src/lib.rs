@@ -15,9 +15,11 @@ pub mod preview;
 pub mod regclean;
 pub mod safety;
 pub mod scan;
+pub mod schedule;
 pub mod settings;
 pub mod shortcut_clean;
 pub mod startup;
+pub mod summary;
 pub mod targets;
 #[cfg(test)]
 mod testutil;

@@ -24,12 +24,15 @@ use tidy_core::plan::{CleanPlan, CleanReport, DeleteMode, PlanItem, ScanResult, 
 use tidy_core::preview::{self, Preview};
 use tidy_core::safety::Policy;
 use tidy_core::scan::{scan, ScanOptions};
+use tidy_core::schedule::{self, EmailSettings, LastScan, ScanSummary, ScheduleSettings};
 use tidy_core::settings::{self, Settings};
 use tidy_core::shortcut_clean::{self, ShortcutDirs};
 use tidy_core::startup::{self, StartupEntry};
+use tidy_core::summary::{self, Summary};
 use tidy_core::targets::{self, Locations};
 use tidy_core::undo::{self, UndoFailure, UndoSummary};
 use tidy_core::usage;
+use tidy_notify::{Keychain, Passwords};
 
 use state::Shared;
 
@@ -125,10 +128,12 @@ fn get_settings(s: State<'_, Shared>) -> Settings {
 
 #[tauri::command]
 fn save_settings(s: State<'_, Shared>, settings: Settings) -> Res<()> {
-    // The disclaimer record is only ever written by `accept_disclaimer`.
+    // The disclaimer record is only ever written by `accept_disclaimer`, and the schedule
+    // only by `save_schedule`, which also tells the operating system.
     let current = s.settings().load();
     let mut next = settings;
     next.disclaimer = current.disclaimer;
+    next.schedule = current.schedule;
     next.advanced.normalize();
     s.settings().save(&next).map_err(err)?;
     forget_stale_scan(&s, &current.advanced, &next.advanced);
@@ -674,6 +679,85 @@ async fn remove_shortcuts(
     .map_err(err)?
 }
 
+// ---- Scheduled scans -----------------------------------------------------------------
+
+#[derive(Serialize)]
+struct ScheduleStatus {
+    has_password: bool,
+    last_scan: Option<ScanSummary>,
+}
+
+#[tauri::command]
+async fn schedule_status(s: State<'_, Shared>) -> Res<ScheduleStatus> {
+    let email = s.settings().load().schedule.email;
+    tauri::async_runtime::spawn_blocking(move || ScheduleStatus {
+        has_password: !email.username.is_empty() && matches!(Keychain.get(&email), Ok(Some(_))),
+        last_scan: LastScan::open_default().and_then(|l| l.load()),
+    })
+    .await
+    .map_err(err)
+}
+
+/// Saves the schedule and registers it with the operating system. A password, if one was
+/// typed, goes to the system keychain and is never sent back to the UI.
+#[tauri::command]
+async fn save_schedule(
+    s: State<'_, Shared>,
+    schedule: ScheduleSettings,
+    password: Option<String>,
+) -> Res<()> {
+    let store = s.settings();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut cfg = store.load();
+        let mut next = schedule;
+        next.normalize();
+        if next.email.enabled {
+            if let Some(what) = next.email.missing() {
+                return Err(format!("To send email, fill in {what}."));
+            }
+        }
+        if let Some(p) = password.filter(|p| !p.is_empty()) {
+            Keychain.set(&next.email, &p).map_err(err)?;
+        } else if next.email.enabled && Keychain.get(&next.email).map_err(err)?.is_none() {
+            return Err("To send email, enter the password for your mail account.".into());
+        }
+        // Nothing to tell the system if there was no schedule and there still is none.
+        let off = schedule::Frequency::Off;
+        if next.frequency != off || cfg.schedule.frequency != off {
+            let program = schedule::this_program().map_err(err)?;
+            schedule::apply(&next, &program).map_err(err)?;
+        }
+        cfg.schedule = next;
+        store.save(&cfg).map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
+/// Sends a test message with what is on screen. Only runs when the person presses the button.
+#[tauri::command]
+async fn send_test_email(mut email: EmailSettings, password: Option<String>) -> Res<()> {
+    email.normalize();
+    tauri::async_runtime::spawn_blocking(move || {
+        tidy_notify::send_test(&email, password.as_deref()).map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
+#[tauri::command]
+async fn forget_email_password(s: State<'_, Shared>) -> Res<()> {
+    let store = s.settings();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut cfg = store.load();
+        Keychain.forget(&cfg.schedule.email).map_err(err)?;
+        cfg.schedule.email.enabled = false;
+        store.save(&cfg).map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
 // ---- Startup, history, insights ------------------------------------------------------
 
 #[tauri::command]
@@ -689,6 +773,19 @@ fn set_startup(s: State<'_, Shared>, id: String, enabled: bool) -> Res<()> {
     let backend = startup::backend().ok_or("startup entries are not supported on this system")?;
     let audit = AuditLog::open_default().map_err(err)?;
     startup::apply(backend.as_ref(), &audit, &s.journal(), &id, enabled).map_err(err)
+}
+
+#[tauri::command]
+async fn cleanup_summary() -> Res<Summary> {
+    let audit = AuditLog::open_default().map_err(err)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        audit
+            .read_all()
+            .map(|records| summary::summarize(&records))
+            .map_err(err)
+    })
+    .await
+    .map_err(err)?
 }
 
 #[tauri::command]
@@ -747,6 +844,14 @@ pub fn run() {
     if let Some(store) = CrashStore::open_default() {
         crash::install_hook(store);
     }
+    // Started by the system's scheduler: scan, maybe email, and leave without a window.
+    if std::env::args().any(|a| a == schedule::SCAN_ARG) {
+        if let Err(e) = tidy_notify::scheduled_scan(true) {
+            tracing::error!("scheduled scan failed: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let shared = Shared::new().expect("could not locate the application data folder");
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -785,9 +890,14 @@ pub fn run() {
             remove_shortcuts,
             list_startup,
             set_startup,
+            cleanup_summary,
             history,
             undo_change,
             get_insights,
+            schedule_status,
+            save_schedule,
+            send_test_email,
+            forget_email_password,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tidy");

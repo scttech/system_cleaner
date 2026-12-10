@@ -114,6 +114,33 @@ export interface Settings {
   exclusions: RawPath[];
   detect_in_use: boolean;
   advanced: AdvancedRules;
+  schedule: ScheduleSettings;
+}
+export type Frequency = "off" | "daily" | "weekly" | "monthly";
+export interface EmailSettings {
+  enabled: boolean;
+  host: string;
+  port: number;
+  encryption: "tls" | "start_tls";
+  username: string;
+  from: string;
+  to: string;
+}
+export interface ScheduleSettings {
+  frequency: Frequency;
+  hour: number;
+  email_min_bytes: number;
+  email: EmailSettings;
+}
+export interface ScanSummary {
+  ts: string;
+  total_bytes: number;
+  found: { label: string; bytes: number; items: number }[];
+  email: { status: "not_sent" } | { status: "sent" } | { status: "failed"; reason: string };
+}
+export interface ScheduleStatus {
+  has_password: boolean;
+  last_scan: ScanSummary | null;
 }
 export interface AdvancedRules {
   dupe_skip_folders: string[];
@@ -212,6 +239,18 @@ export interface ShortcutReport {
   not_judged: number;
   broken: { shortcut: RawPath; target: string; location: ShortcutLocation; removable: boolean }[];
   note: string;
+}
+
+export interface Totals {
+  deleted_items: number;
+  deleted_bytes: number;
+  trashed_items: number;
+  trashed_bytes: number;
+}
+export interface Summary {
+  since: string | null;
+  all_time: Totals;
+  months: { month: string; totals: Totals }[];
 }
 
 export interface LargeFile {

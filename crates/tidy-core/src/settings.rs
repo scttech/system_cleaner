@@ -14,6 +14,7 @@ use time::OffsetDateTime;
 use crate::advanced::AdvancedRules;
 use crate::plan::PlanPath;
 use crate::scan::AgePolicy;
+use crate::schedule::ScheduleSettings;
 
 /// Bump when the disclaimer text changes: everyone is asked to accept it again.
 pub const DISCLAIMER_VERSION: u32 = 2;
@@ -67,6 +68,8 @@ pub struct Settings {
     pub detect_in_use: bool,
     /// Changes to the internal rules.
     pub advanced: AdvancedRules,
+    /// Scheduled scans and email reports.
+    pub schedule: ScheduleSettings,
 }
 
 /// Not derived: a settings file that lacks a field must get the *cautious* value (in-use
@@ -82,6 +85,7 @@ impl Default for Settings {
             exclusions: Vec::new(),
             detect_in_use: true,
             advanced: AdvancedRules::default(),
+            schedule: ScheduleSettings::default(),
         }
     }
 }

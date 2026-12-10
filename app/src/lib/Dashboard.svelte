@@ -4,6 +4,7 @@
   import { humanBytes, RISK_LABEL, REBUILD_LABEL } from "./format";
   import type { Insights } from "./types";
   import RunProgress from "./RunProgress.svelte";
+  import LastScheduledScan from "./LastScheduledScan.svelte";
 
   let scanning = $derived(app.run?.kind === "scan");
   let cats = $derived((app.scan?.categories ?? []).filter((c) => c.items.length > 0).sort((a, b) => sum(b) - sum(a)));
@@ -38,6 +39,7 @@
   </div>
 {/if}
 <RunProgress />
+<LastScheduledScan />
 
 {#if app.scan && !app.run}
   <section class="card">

@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use crate::inuse::InUse;
 
 use crate::plan::{DeleteMode, Risk};
+use crate::schedule::{Frequency, SCAN_ARG};
 use crate::targets::devtools::{cargo_dirs, dev_targets, jetbrains_roots, DevLayout};
 use crate::targets::{browser_cache_target, chromium_roots, firefox_roots, Locations, Target, DAY};
 
@@ -53,6 +54,82 @@ pub(crate) fn home_protected_subdirs() -> &'static [&'static str] {
         "Library/Keychains",
         "Library/Mobile Documents",
     ]
+}
+
+const AGENT: &str = "io.github.scttech.tidy.scan";
+
+fn agent_path() -> std::io::Result<PathBuf> {
+    dirs::home_dir()
+        .map(|h| {
+            h.join("Library/LaunchAgents")
+                .join(format!("{AGENT}.plist"))
+        })
+        .ok_or_else(|| std::io::Error::other("could not locate your home folder"))
+}
+
+fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
+fn agent_plist(program: &Path, every: Frequency, hour: u8) -> String {
+    let day = match every {
+        Frequency::Weekly => "<key>Weekday</key><integer>1</integer>",
+        Frequency::Monthly => "<key>Day</key><integer>1</integer>",
+        Frequency::Daily | Frequency::Off => "",
+    };
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>{AGENT}</string>
+  <key>ProgramArguments</key>
+  <array><string>{}</string><string>{SCAN_ARG}</string></array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>{hour}</integer><key>Minute</key><integer>0</integer>{day}</dict>
+</dict>
+</plist>
+"#,
+        xml_escape(&program.to_string_lossy())
+    )
+}
+
+fn launchctl(verb: &str, plist: &Path) -> std::io::Result<()> {
+    let out = std::process::Command::new("launchctl")
+        .args([verb, "-w"])
+        .arg(plist)
+        .output()?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!(
+            "launchctl {verb} failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        )))
+    }
+}
+
+pub(crate) fn install_schedule(program: &Path, every: Frequency, hour: u8) -> std::io::Result<()> {
+    let path = agent_path()?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    if path.exists() {
+        let _ = launchctl("unload", &path); // it may not be loaded
+    }
+    std::fs::write(&path, agent_plist(program, every, hour))?;
+    launchctl("load", &path)
+}
+
+/// Unloads and disables the agent. Its file is left where it is.
+pub(crate) fn remove_schedule() -> std::io::Result<()> {
+    let path = agent_path()?;
+    if path.exists() {
+        launchctl("unload", &path)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn targets(loc: &Locations) -> Vec<Target> {

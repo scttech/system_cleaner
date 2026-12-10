@@ -15,6 +15,7 @@ use tidy_core::clean::{ExecOptions, Executor, OsDisposer};
 use tidy_core::plan::{CleanPlan, Outcome};
 use tidy_core::safety::Policy;
 use tidy_core::scan::{scan, CancelToken, NullSink, ScanOptions};
+use tidy_core::schedule::{self, EmailStatus};
 use tidy_core::targets::{self, Locations};
 
 /// Tidy: a cautious system cleanup utility.
@@ -130,6 +131,12 @@ enum Command {
     /// Find shortcuts that point nowhere, and remove them if you want (Windows).
     #[command(subcommand)]
     Shortcuts(ShortcutsCmd),
+    /// Show how much has been cleaned up so far. Read-only.
+    Summary {
+        /// Print as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// List changes that can be undone.
     History {
         /// Print as JSON.
@@ -164,6 +171,13 @@ enum Command {
     },
     /// List the cleanup targets, their ids, risk levels and default minimum ages.
     Targets,
+    /// What a schedule runs: scan with the app's settings and email the report if that is
+    /// turned on. Changes none of your files.
+    ScheduledScan {
+        /// Do not send email, even if it is turned on.
+        #[arg(long)]
+        no_email: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -358,6 +372,7 @@ fn main() -> Result<ExitCode> {
         }
         Command::Shortcuts(ShortcutsCmd::List { json }) => shortcuts_cmd::cmd_list(json),
         Command::Shortcuts(ShortcutsCmd::Clean { yes }) => shortcuts_cmd::cmd_clean(yes),
+        Command::Summary { json } => changes_cmd::cmd_summary(json),
         Command::History { json } => changes_cmd::cmd_history(json),
         Command::Usage { path, top, json } => usage_cmd::cmd_usage(&path, top, json),
         Command::Undo { id, yes } => changes_cmd::cmd_undo(&id, yes),
@@ -386,7 +401,23 @@ fn main() -> Result<ExitCode> {
             cmd_targets()?;
             Ok(ExitCode::SUCCESS)
         }
+        Command::ScheduledScan { no_email } => cmd_scheduled_scan(!no_email),
     }
+}
+
+fn cmd_scheduled_scan(allow_email: bool) -> Result<ExitCode> {
+    let summary = tidy_notify::scheduled_scan(allow_email)?;
+    let (subject, body) = schedule::report_text(&summary);
+    println!("{subject}\n\n{body}");
+    match summary.email {
+        EmailStatus::NotSent => println!("No email was sent."),
+        EmailStatus::Sent => println!("The report was emailed."),
+        EmailStatus::Failed { reason } => {
+            eprintln!("The report could not be emailed: {reason}");
+            return Ok(ExitCode::FAILURE);
+        }
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 struct ScanArgs {

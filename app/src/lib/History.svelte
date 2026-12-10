@@ -3,6 +3,7 @@
   import { api } from "./api";
   import type { Change, UndoReply } from "./types";
   import Modal from "./Modal.svelte";
+  import CleanupSummary from "./CleanupSummary.svelte";
 
   let changes = $state<Change[] | null>(null);
   let target = $state<Change | null>(null);
@@ -48,7 +49,11 @@
 </script>
 
 <h1>History</h1>
-<p class="muted">Changes Tidy made that can be reversed. Undo only works if nothing has changed the item since; otherwise it is left alone and you are told why. Cleaned files that went to the Trash can be restored from the Trash itself.</p>
+
+<CleanupSummary />
+
+<h2>Changes you can undo</h2>
+<p class="muted">Undo only works if nothing has changed the item since; otherwise it is left alone and you are told why. Cleaned files that went to the Trash can be restored from the Trash itself.</p>
 
 {#if outcome}
   <section class="notice" role="status">

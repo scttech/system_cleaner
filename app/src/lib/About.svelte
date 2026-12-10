@@ -6,7 +6,7 @@
 <h1>About Tidy</h1>
 <section class="card">
   <p><strong>Tidy</strong> {app.info?.version} · {app.info?.license} license · {app.info?.os}</p>
-  <p class="muted">A cautious system cleanup utility. It previews before it acts, sends items to the Trash where possible (caches and temporary files are deleted permanently), keeps an audit log, and never collects or sends any data.</p>
+  <p class="muted">A cautious system cleanup utility. It previews before it acts, sends items to the Trash where possible (caches and temporary files are deleted permanently), keeps an audit log, and collects no data. The only thing it can send is the email report you set up yourself.</p>
   <p>{app.info?.short_disclaimer}</p>
 </section>
 {#if d}

@@ -32,6 +32,7 @@ const ITEMS: &[&str] = &[
     "registry-backups",
     "crash.json",
     "crash-previous.json",
+    "last-scan.json",
 ];
 
 #[derive(Debug, thiserror::Error)]

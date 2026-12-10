@@ -32,6 +32,8 @@
 └──────────────────┘
 ```
 
+`crates/tidy-notify` sits between the core and both front ends: it runs a scheduled scan and sends the email report. It is the only crate that uses the network.
+
 **Rule:** `tidy-core` must never depend on Tauri or any UI crate.
 
 ## Core data flow
@@ -132,8 +134,16 @@ Frontend (`app/src`, Svelte 5 + TypeScript): `lib/api.ts` is the only file that 
 
 `preview.rs` shows the start of a text file or an image (up to 15 MB), judged by content rather than name. The app asks by duplicate group index, and contents are never logged. SVG is shown as text, not rendered.
 
+## Cleanup summary
+`summary.rs` totals completed removals from the audit log by month, keeping permanent deletions (space freed) apart from moves to the Trash.
+
 ## Advanced settings
 `advanced.rs` holds the rules a person may change (duplicate skips, which Safe categories start ticked, Trash instead of permanent delete, size of the largest-files list) and applies them to targets and duplicate options. They are used by the app; the CLI has its own flags. Changing a delete mode discards the stored scan.
+
+## Scheduled scans
+The operating system's scheduler starts the app with `--scheduled-scan`, which scans without opening a window and exits (`tidy scheduled-scan` does the same from the CLI). `schedule.rs` in the core holds the settings, the report text and the registration: a Task Scheduler task on Windows, a LaunchAgent on macOS, a systemd user timer on Linux (Linux without systemd is not supported). All are per-user, with no elevation. Turning the schedule off deletes the Windows task, and unloads the agent or disables the timer elsewhere.
+
+The result is saved to `last-scan.json` (category totals, no file names) for the Dashboard. `tidy-notify` emails it if enabled and at least the chosen size was found: SMTP over TLS or required STARTTLS (`lettre`, using the system TLS library). The password is stored with `keyring` (Credential Manager, Keychain, Secret Service) under the user name, server and port, so it is never sent to a server it was not saved for.
 
 ## Packaging
 `.github/workflows/installers.yml` builds a per-user NSIS installer (Windows), a universal DMG (macOS) and deb/AppImage (Linux, on Ubuntu 22.04). It runs by hand (artifacts only) or on a `v*` tag, which also creates a draft pre-release with checksums and the matching CHANGELOG section as notes; the tag must match the app version. A person publishes the draft. Nothing is code-signed yet. Test them with [QA.md](QA.md).
@@ -148,6 +158,7 @@ A disposable Linux container (`docker/Dockerfile`, `scripts/e2e-linux.sh`) runs 
 - Manual: real-machine dry runs per release.
 
 ## Security and privacy
-- No network access except the optional update check.
+- No network access except the optional update check and the email report, which is off until the user sets it up. `tidy-core` has no network code.
+- The mail password is kept only in the OS keychain, never in a Tidy file or log.
 - No telemetry by default.
 - Least privilege: user-level only in v1. If elevated cleaning is added later, it lives in a separate, minimal, audited helper.

@@ -3,6 +3,7 @@
   import { api, pickFolders } from "./api";
   import Modal from "./Modal.svelte";
   import AdvancedSettings from "./AdvancedSettings.svelte";
+  import ScheduleSettings from "./ScheduleSettings.svelte";
   import { ageText, pathText } from "./format";
   import type { Theme } from "./types";
 
@@ -107,6 +108,8 @@
     </ul>
     <button class="btn" onclick={addExclusion}>Add folder…</button>
   </fieldset>
+
+  <ScheduleSettings />
 
   <AdvancedSettings />
 

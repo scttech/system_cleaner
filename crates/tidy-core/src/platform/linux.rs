@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use crate::inuse::InUse;
 
 use crate::plan::{DeleteMode, Risk};
+use crate::schedule::{Frequency, SCAN_ARG};
 use crate::targets::devtools::{cargo_dirs, dev_targets, jetbrains_roots, DevLayout};
 use crate::targets::{browser_cache_target, chromium_roots, firefox_roots, Locations, Target, DAY};
 
@@ -37,6 +38,67 @@ pub(crate) fn system_protected_exact() -> Vec<PathBuf> {
 
 pub(crate) fn home_protected_subdirs() -> &'static [&'static str] {
     &[".ssh", ".gnupg", ".aws"]
+}
+
+const UNIT: &str = "tidy-scan";
+
+fn unit_dir() -> std::io::Result<PathBuf> {
+    dirs::config_dir()
+        .map(|c| c.join("systemd/user"))
+        .ok_or_else(|| std::io::Error::other("could not locate your config folder"))
+}
+
+fn service_unit(program: &Path) -> String {
+    // `%` is special in unit files; quotes keep spaces together.
+    let exe = program
+        .to_string_lossy()
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('%', "%%");
+    format!("[Unit]\nDescription=Tidy scheduled scan\n\n[Service]\nType=oneshot\nExecStart=\"{exe}\" {SCAN_ARG}\n")
+}
+
+fn timer_unit(every: Frequency, hour: u8) -> String {
+    let day = match every {
+        Frequency::Weekly => "Mon *-*-*",
+        Frequency::Monthly => "*-*-01",
+        Frequency::Daily | Frequency::Off => "*-*-*",
+    };
+    format!("[Unit]\nDescription=Tidy scheduled scan\n\n[Timer]\nOnCalendar={day} {hour:02}:00:00\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n")
+}
+
+fn systemctl(args: &[&str]) -> std::io::Result<()> {
+    let out = std::process::Command::new("systemctl")
+        .arg("--user")
+        .args(args)
+        .output()?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!(
+            "systemctl failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        )))
+    }
+}
+
+pub(crate) fn install_schedule(program: &Path, every: Frequency, hour: u8) -> std::io::Result<()> {
+    let dir = unit_dir()?;
+    std::fs::create_dir_all(&dir)?;
+    std::fs::write(dir.join(format!("{UNIT}.service")), service_unit(program))?;
+    std::fs::write(dir.join(format!("{UNIT}.timer")), timer_unit(every, hour))?;
+    let timer = format!("{UNIT}.timer");
+    systemctl(&["daemon-reload"])?;
+    systemctl(&["enable", &timer])?;
+    systemctl(&["restart", &timer])
+}
+
+/// Stops and disables the timer. Its files are left where they are.
+pub(crate) fn remove_schedule() -> std::io::Result<()> {
+    if !unit_dir()?.join(format!("{UNIT}.timer")).exists() {
+        return Ok(());
+    }
+    systemctl(&["disable", "--now", &format!("{UNIT}.timer")])
 }
 
 pub(crate) fn targets(loc: &Locations) -> Vec<Target> {

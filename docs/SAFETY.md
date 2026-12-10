@@ -20,12 +20,13 @@ This document defines Tidy's safety model and the legal notice shown to users.
 17. **Startup entries are switched, never removed.** Disabling writes only the per-user `StartupApproved` flag for an entry (what Task Manager does). Machine-wide entries are read-only, ids cannot name paths outside the startup folders, and every change is audited and reversible.
 18. **Registry cleanup is opt-in, narrow, backed up and undoable.** Only with `tidy registry clean --yes` (and a typed confirmation in a terminal). Only a single entry directly under the current user's `Uninstall` or `App Paths` key, and only if its target no longer exists; never HKLM, Run keys or anything else. The key is backed up (`.json` and a `.reg` file) and the change journaled before it is deleted; if the backup fails nothing is removed. `tidy undo` restores a key only if it does not exist now, so it never overwrites something that has changed since.
 20. **Broken shortcuts are removed only when asked.** Nothing is pre-selected. Only `.lnk` files in your own Desktop, Start Menu and Recent folders, never the Startup folder or all-users locations. Each is re-checked as still broken (a target on an unplugged or network drive does not count) and moved to the Recycle Bin. This is the one cleanup that may act on your Desktop.
+21. **Scheduled scans only look.** A scheduled run never removes anything; there is no setting that makes it. Email reports are off by default, contain category totals and no file names, go only through the mail server you entered, always encrypted, and the password stays in the system keychain.
 19. **Undo is conservative.** `tidy undo` acts only if the item is still exactly as Tidy left it; otherwise it reports the difference and leaves it alone.
 16. **Duplicates: you choose, and one copy always stays.** Tidy never picks duplicates to remove on its own. Before a copy goes to the Trash (never permanent deletion) the executor re-checks that a kept copy still exists with identical content and that the copy is still identical to it; hard links, changed files and files outside the searched folders are left alone.
 11. **Audit log** of every action, viewable by the user.
 12. **User-level only.** No admin/root operations in v1.
     Advanced settings can change preferences or make Tidy more cautious, never less: a Review category cannot be pre-selected, a Trash category cannot be made permanent, and the protections above cannot be turned off.
-    Crash reports stay on this computer (`crash.json` in Tidy's data folder); nothing is ever sent.
+    Crash reports stay on this computer (`crash.json` in Tidy's data folder) and are never sent.
 
 ## Risk levels shown in the UI
 

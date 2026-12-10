@@ -94,13 +94,31 @@ It does not "optimize" memory or stop programs. On Windows, the command-line too
 
 Yes. Add it under **Settings**, in excluded folders.
 
+## Can it scan automatically?
+
+Yes. In **Settings**, under **Scheduled scans**, choose daily, weekly or monthly and a time. Your system's own scheduler runs the scan, so Tidy does not need to be open, but the computer must be on and you must be signed in. On Windows laptops, the scan may not run while on battery. A scheduled scan never cleans anything.
+
+Turn the schedule off before uninstalling Tidy, so no scheduled task is left behind.
+
+## Can it email me the results?
+
+Yes, if you give it a mail account to send with. Turn on **Email me what each scheduled scan finds**, enter your provider's outgoing (SMTP) server, user name and password, and press **Send test email**. The email lists categories and sizes, not file names.
+
+| Provider | Server | Encryption and port |
+|---|---|---|
+| Gmail | `smtp.gmail.com` | TLS, 465 |
+| iCloud | `smtp.mail.me.com` | STARTTLS, 587 |
+| Yahoo | `smtp.mail.yahoo.com` | TLS, 465 |
+
+Most providers need an **app password**, created in your account's security settings, instead of your normal password. Some, including many Outlook.com and work accounts, no longer allow signing in with a password at all; Tidy cannot send through those.
+
 ## Does it collect any data?
 
-No. There is no telemetry and nothing is uploaded. Logs and crash reports stay on your computer.
+No. There is no telemetry, and nothing is sent to us or anyone else. Logs and crash reports stay on your computer. The only thing Tidy ever sends is the email report, if you turn it on, through your own mail account.
 
 ## Where does Tidy keep its own files?
 
-Settings, the audit log, undo history and crash reports are in one folder. Installing Tidy on another drive does not move it, but you can: open **Settings** and choose **Move to another folder**. Pick a drive that is always connected, because Tidy will not clean anything while the folder is missing.
+Settings, the audit log, undo history, crash reports and the last scheduled scan are in one folder. A mail password, if you saved one, is in your system's keychain instead. Installing Tidy on another drive does not move it, but you can: open **Settings** and choose **Move to another folder**. Pick a drive that is always connected, because Tidy will not clean anything while the folder is missing.
 
 The default is:
 

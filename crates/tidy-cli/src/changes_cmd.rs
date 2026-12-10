@@ -1,5 +1,6 @@
 //! `tidy registry`, `tidy history` and `tidy undo`.
 
+use crate::render::human_bytes;
 use std::io::{IsTerminal, Write};
 use std::process::ExitCode;
 
@@ -139,6 +140,38 @@ pub fn cmd_registry_clean(yes: bool, disclaimer: &str) -> Result<ExitCode> {
     } else {
         ExitCode::SUCCESS
     })
+}
+
+pub fn cmd_summary(json: bool) -> Result<ExitCode> {
+    let records = AuditLog::open_default()
+        .context("could not locate the audit log")?
+        .read_all()?;
+    let s = tidy_core::summary::summarize(&records);
+    if json {
+        println!("{}", serde_json::to_string_pretty(&s)?);
+        return Ok(ExitCode::SUCCESS);
+    }
+    if s.since.is_none() {
+        println!("Nothing has been cleaned up yet.");
+        return Ok(ExitCode::SUCCESS);
+    }
+    println!(
+        "Freed {} by deleting {} items. Moved {} items ({}) to the Trash.\n",
+        human_bytes(s.all_time.deleted_bytes),
+        s.all_time.deleted_items,
+        s.all_time.trashed_items,
+        human_bytes(s.all_time.trashed_bytes),
+    );
+    println!("{:<8} {:>12} {:>16}", "MONTH", "FREED", "MOVED TO TRASH");
+    for m in &s.months {
+        println!(
+            "{:<8} {:>12} {:>16}",
+            m.month,
+            human_bytes(m.totals.deleted_bytes),
+            human_bytes(m.totals.trashed_bytes),
+        );
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 pub fn cmd_history(json: bool) -> Result<ExitCode> {

@@ -53,6 +53,10 @@ pub(crate) use os::system_protected_trees;
 pub(crate) fn local_drives() -> Vec<std::path::PathBuf> {
     Vec::new()
 }
+/// Registers (or replaces) the current user's scheduled scan with the OS scheduler.
+pub(crate) use os::install_schedule;
+/// Turns the scheduled scan off. Not an error if there is none.
+pub(crate) use os::remove_schedule;
 /// The built-in cleanup targets for this OS.
 pub(crate) use os::targets as builtin_targets;
 /// Inverse of [`os_str_to_units`]; `None` if a unit is out of range for this OS.

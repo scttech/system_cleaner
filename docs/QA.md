@@ -69,6 +69,14 @@ Before testing, create on the test machine:
 - [ ] The whole app can be used with the keyboard only.
 - [ ] A screen reader (Narrator, VoiceOver or Orca) announces buttons, checkboxes and progress sensibly.
 
+### Scheduled scans and email
+- [ ] Saving a daily schedule creates it (Windows: "Tidy scheduled scan" in Task Scheduler; macOS: `launchctl list`; Linux: `systemctl --user list-timers`).
+- [ ] Running it from there opens no window, removes nothing, and the Dashboard then shows the result on the next launch.
+- [ ] **Send test email** arrives, using an app password. A wrong password shows an error.
+- [ ] With email on, a scheduled run delivers the report, and it contains no file names.
+- [ ] The password is not in `settings.json`. **Remove saved password** removes it from the system keychain.
+- [ ] Choosing **Never** removes or disables the schedule.
+
 ### Crash notice
 Put this in `crash.json` in Tidy's data folder (Windows `%APPDATA%\Tidy`, macOS `~/Library/Application Support/Tidy`, Linux `~/.local/share/Tidy`):
 

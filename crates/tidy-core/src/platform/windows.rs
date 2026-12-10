@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::inuse::InUse;
 use crate::plan::{DeleteMode, Risk};
+use crate::schedule::{Frequency, SCAN_ARG};
 use crate::targets::devtools::{cargo_dirs, dev_targets, jetbrains_roots, DevLayout};
 use crate::targets::{
     browser_cache_target, chromium_roots, firefox_roots, Filter, Locations, Target, DAY,
@@ -185,6 +186,56 @@ fn recycle_bin_roots(drives: &[PathBuf]) -> Vec<PathBuf> {
         .collect()
 }
 
+const TASK_NAME: &str = "Tidy scheduled scan";
+
+fn schtasks(args: &[String]) -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let out = std::process::Command::new("schtasks")
+        .args(args)
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!(
+            "Task Scheduler refused: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        )))
+    }
+}
+
+/// The `schtasks` arguments that create the task. It runs as the current user, only while
+/// they are signed in, with no elevation.
+fn create_task_args(program: &Path, every: Frequency, hour: u8) -> Vec<String> {
+    let when: &[&str] = match every {
+        Frequency::Weekly => &["/SC", "WEEKLY", "/D", "MON"],
+        Frequency::Monthly => &["/SC", "MONTHLY", "/D", "1"],
+        Frequency::Daily | Frequency::Off => &["/SC", "DAILY"],
+    };
+    let run = format!("\"{}\" {SCAN_ARG}", program.display());
+    let time = format!("{hour:02}:00");
+    ["/Create", "/F", "/TN", TASK_NAME, "/TR", &run, "/ST", &time]
+        .iter()
+        .chain(when)
+        .map(|s| s.to_string())
+        .collect()
+}
+
+pub(crate) fn install_schedule(program: &Path, every: Frequency, hour: u8) -> std::io::Result<()> {
+    schtasks(&create_task_args(program, every, hour))
+}
+
+pub(crate) fn remove_schedule() -> std::io::Result<()> {
+    let name = |verb: &str| vec![verb.to_string(), "/TN".into(), TASK_NAME.into()];
+    if schtasks(&name("/Query")).is_err() {
+        return Ok(()); // there is no such task
+    }
+    let mut delete = name("/Delete");
+    delete.push("/F".into());
+    schtasks(&delete)
+}
+
 pub(crate) fn targets(loc: &Locations) -> Vec<Target> {
     let local = &loc.local_data;
     let mut t = vec![Target::new(
@@ -344,6 +395,19 @@ mod tests {
             roots,
             [c, d].map(|p| p.join("$Recycle.Bin").join("S-1-5-21"))
         );
+    }
+
+    #[test]
+    fn the_scheduled_task_runs_this_program_for_a_scan_only() {
+        let args = create_task_args(
+            Path::new(r"C:\Program Files\Tidy\tidy-app.exe"),
+            Frequency::Weekly,
+            9,
+        );
+        let line = args.join(" ");
+        assert!(line.contains(r#""C:\Program Files\Tidy\tidy-app.exe" --scheduled-scan"#));
+        assert!(line.contains("/ST 09:00") && line.contains("/SC WEEKLY /D MON"));
+        assert!(!line.contains("/RL"), "never asks for elevation");
     }
 
     #[test]

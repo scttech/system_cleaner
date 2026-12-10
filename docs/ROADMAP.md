@@ -111,9 +111,9 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
   - [x] Search and sort on Review and Duplicates
   - [x] File preview for duplicates (images and text)
   - [x] Broken shortcut cleanup (Windows): `tidy shortcuts`, and a Shortcuts screen
-  - [ ] Cleanup summary: space freed over time, from the audit log
+  - [x] Cleanup summary: space freed over time, from the audit log (`tidy summary`, and on the History screen)
   - [ ] Old files finder (large files untouched for a year)
-  - [ ] Scheduled scan reminder (never cleans by itself)
+  - [x] Scheduled scans with an optional email report (never cleans by itself)
   - [ ] Auto-update (also listed under Phase 7)
   - [ ] Privacy cleaner (opt-in, cookies and history)
   - [ ] System-level cleanup with an elevated helper (separate, carefully audited)

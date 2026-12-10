@@ -16,6 +16,12 @@ export const api = {
   getSettings: () => invoke<T.Settings>("get_settings"),
   saveSettings: (settings: T.Settings) => invoke<void>("save_settings", { settings }),
   restoreAdvancedDefaults: () => invoke<void>("restore_advanced_defaults"),
+  scheduleStatus: () => invoke<T.ScheduleStatus>("schedule_status"),
+  saveSchedule: (schedule: T.ScheduleSettings, password: string | null) =>
+    invoke<void>("save_schedule", { schedule, password }),
+  sendTestEmail: (email: T.EmailSettings, password: string | null) =>
+    invoke<void>("send_test_email", { email, password }),
+  forgetEmailPassword: () => invoke<void>("forget_email_password"),
   listTargets: () => invoke<T.TargetInfo[]>("list_targets"),
   cancel: (opId: string) => invoke<void>("cancel", { opId }),
   startScan: () => invoke<string>("start_scan"),
@@ -42,6 +48,7 @@ export const api = {
     invoke<T.CleanReport>("remove_shortcuts", { indices, dryRun }),
   listStartup: () => invoke<T.StartupEntry[]>("list_startup"),
   setStartup: (id: string, enabled: boolean) => invoke<void>("set_startup", { id, enabled }),
+  cleanupSummary: () => invoke<T.Summary>("cleanup_summary"),
   history: () => invoke<T.Change[]>("history"),
   undo: (id: string, dryRun: boolean) => invoke<T.UndoReply>("undo_change", { id, dryRun }),
   insights: () => invoke<T.Insights>("get_insights"),

@@ -1,0 +1,17 @@
+[package]
+name = "tidy-notify"
+description = "Scheduled scan runner and email reports for Tidy: the only part that uses the network"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+# The mail libraries need a newer Rust than the core does.
+rust-version = "1.88"
+
+[dependencies]
+tidy-core = { path = "../tidy-core" }
+thiserror.workspace = true
+tracing.workspace = true
+# SMTP over TLS, using the operating system's own TLS library.
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "native-tls", "hostname"] }
+# The mail password goes in the system keychain: Credential Manager, Keychain or Secret Service.
+keyring = { version = "3", features = ["apple-native", "windows-native", "async-secret-service", "async-io", "crypto-rust"] }
