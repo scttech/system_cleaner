@@ -94,7 +94,7 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
 - [x] Dark/light theme following the OS, with a manual override in Settings
 
 ## Phase 7: Polish and packaging
-- [ ] App icon, branding, onboarding copy written for non-technical users
+- [~] App icon, branding, onboarding copy written for non-technical users (icon and logo done, from `docs/assets/tidy-logo-original.png`; onboarding copy still to do)
 - [ ] Installers: MSI/NSIS (Windows), DMG (macOS), AppImage/deb (Linux)
 - [ ] Code signing: Windows cert, Apple Developer ID + notarization (when distributing)
 - [ ] Auto-update (Tauri updater), signed update manifests

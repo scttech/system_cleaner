@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Tidy app icon: the drive and arrow from the logo. Source for `tauri icon` and the in-app mark.
+       Paths use the logo's own coordinates; the transform fits them to a square. -->
+  <defs>
+    <linearGradient id="top" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7f9ec6"/>
+      <stop offset="0.45" stop-color="#37567e"/>
+      <stop offset="1" stop-color="#1b3050"/>
+    </linearGradient>
+    <linearGradient id="front" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8f9fc2"/>
+      <stop offset="0.55" stop-color="#47587a"/>
+      <stop offset="1" stop-color="#27334d"/>
+    </linearGradient>
+    <linearGradient id="arrow" gradientUnits="userSpaceOnUse" x1="170" y1="720" x2="660" y2="410">
+      <stop offset="0" stop-color="#0097a0"/>
+      <stop offset="0.35" stop-color="#00d3a4"/>
+      <stop offset="0.7" stop-color="#3ee98f"/>
+      <stop offset="1" stop-color="#d8fdaa"/>
+    </linearGradient>
+  </defs>
+  <g transform="matrix(1.5 0 0 1.75 -80.5 -440)" stroke-linejoin="round">
+    <path fill="#0e1c33" d="M252 361 Q265 354 285 354 L475 354 Q503 354 515 378 L572 500 Q580 525 565 545 L522 600 L515 645 Q510 672 478 672 L108 672 Q76 670 76 638 L76 580 Q78 560 92 545 L222 385 Q235 367 252 361 Z"/>
+    <path fill="url(#top)" stroke="#a9c4e4" stroke-width="6" d="M266 374 L476 374 Q490 374 497 387 L548 497 L505 545 L115 545 L238 391 Q250 374 266 374 Z"/>
+    <rect x="93" y="551" width="416" height="104" rx="30" fill="url(#front)"/>
+    <path fill="none" stroke="#dde3f4" stroke-width="9" stroke-linecap="round" d="M101 575 Q108 556 128 556 L476 556 Q496 556 502 575"/>
+    <rect x="394" y="589" width="64" height="30" rx="15" fill="#1ff58b"/>
+    <path fill="#0e1c33" stroke="#0e1c33" stroke-width="30" d="M153 682 C232 704 320 694 398 658 C478 621 542 566 576 497 L508 497 L628 397 L713 497 L667 497 C650 592 562 678 442 718 C330 752 215 732 153 682 Z"/>
+    <path fill="url(#arrow)" stroke="#0bc774" stroke-width="7" d="M153 682 C232 704 320 694 398 658 C478 621 542 566 576 497 L508 497 L628 397 L713 497 L667 497 C650 592 562 678 442 718 C330 752 215 732 153 682 Z"/>
+  </g>
+</svg>

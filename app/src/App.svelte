@@ -9,6 +9,7 @@
   import History from "./lib/History.svelte";
   import Settings from "./lib/Settings.svelte";
   import About from "./lib/About.svelte";
+  import icon from "./assets/icon.svg";
 
   const NAV: [View, string][] = [
     ["dashboard", "Dashboard"],
@@ -33,7 +34,7 @@
   <a class="skip" href="#main">Skip to main content</a>
   <div class="shell">
     <nav class="side" aria-label="Main">
-      <div class="brand">Tidy</div>
+      <div class="brand"><img src={icon} alt="" width="36" height="36" />Tidy</div>
       {#each NAV as [v, label]}
         <button aria-current={app.view === v ? "page" : undefined} onclick={() => { app.view = v; app.notice = ""; }}>{label}</button>
       {/each}

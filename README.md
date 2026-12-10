@@ -1,4 +1,9 @@
-# Tidy (working name)
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/tidy-logo-dark.png">
+    <img src="docs/assets/tidy-logo.png" alt="Tidy" width="420">
+  </picture>
+</h1>
 
 A cross-platform (Windows, macOS, Linux) system cleanup utility with a polished, friendly GUI. Built with a Rust core and a Tauri 2 shell.
 

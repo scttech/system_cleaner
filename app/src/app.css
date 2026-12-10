@@ -36,7 +36,7 @@ p { margin: .4rem 0; }
 
 .shell { display: grid; grid-template-columns: 210px 1fr; height: 100%; }
 nav.side { background: var(--panel); border-right: 1px solid var(--border); padding: 1rem .6rem; display: flex; flex-direction: column; gap: .15rem; overflow-y: auto; }
-nav.side .brand { font-weight: 700; font-size: 1.25rem; padding: .2rem .6rem 1rem; color: var(--accent); }
+nav.side .brand { display: flex; align-items: center; gap: .5rem; font-weight: 700; font-size: 1.25rem; padding: .2rem .6rem 1rem; color: var(--accent); }
 nav.side button { text-align: left; background: none; border: 0; color: var(--text); padding: .55rem .7rem; border-radius: 8px; cursor: pointer; font: inherit; }
 nav.side button:hover { background: var(--accent-soft); }
 nav.side button[aria-current="page"] { background: var(--accent); color: var(--accent-text); font-weight: 600; }

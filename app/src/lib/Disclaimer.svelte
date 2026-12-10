@@ -1,6 +1,7 @@
 <script lang="ts">
   import { app, acceptDisclaimer, fail } from "./store.svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
+  import icon from "../assets/icon.svg";
   let agreed = $state(false);
   let d = $derived(app.disclaimer);
   async function accept() {
@@ -14,6 +15,7 @@
 
 {#if d}
   <div class="gate">
+    <img src={icon} alt="" width="96" height="96" />
     <h1>Welcome to Tidy</h1>
     <section class="card" aria-labelledby="dc-title">
       <h2 id="dc-title" style="margin-top:0">{d.title}</h2>
