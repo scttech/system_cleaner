@@ -81,11 +81,52 @@ export async function init() {
     app.crash = await api.pendingCrash().catch(() => null);
     app.scan = await api.getScan();
     if (app.scan) resetSelection();
+    // Not awaited: the app should not wait for the network, and being offline is fine.
+    void checkAtStartup().catch(() => {});
   } catch (e) {
     fail(e);
   } finally {
     app.ready = true;
   }
+}
+
+// ---- updates ----------------------------------------------------------------------------
+
+export const updates = $state({
+  support: null as T.UpdateSupport | null,
+  available: null as T.AvailableUpdate | null,
+  state: "idle" as "idle" | "checking" | "current" | "installing",
+  error: "",
+});
+
+export async function checkForUpdate() {
+  updates.error = "";
+  updates.state = "checking";
+  try {
+    updates.available = await api.checkUpdate();
+    updates.state = updates.available ? "idle" : "current";
+  } catch (e) {
+    updates.state = "idle";
+    updates.error = String(e);
+  }
+}
+
+export async function installUpdate() {
+  updates.error = "";
+  updates.state = "installing";
+  try {
+    await api.installUpdate();
+  } catch (e) {
+    updates.state = "idle";
+    updates.error = String(e);
+  }
+}
+
+/** The check at startup, if turned on. It says nothing unless there is something new. */
+async function checkAtStartup() {
+  updates.support = await api.updateSupport();
+  if (updates.support.problem || !app.settings?.check_updates) return;
+  updates.available = await api.checkUpdate();
 }
 
 export async function acceptDisclaimer() {

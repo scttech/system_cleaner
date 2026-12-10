@@ -97,7 +97,7 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
 - [x] App icon, branding, onboarding copy written for non-technical users (icon and logo from `docs/assets/tidy-logo-original.png`; the welcome screen explains scan, review, clean in plain language)
 - [~] Installers: NSIS (Windows, per-user), DMG (macOS, universal), AppImage/deb (Linux), built by the `Installers` workflow (not yet run in CI; none installed and tested yet). No MSI: it installs machine-wide and needs elevation
 - [ ] Code signing: Windows cert, Apple Developer ID + notarization (when distributing; needs paid accounts). Until then macOS builds are ad-hoc signed and both systems warn on first launch
-- [ ] Auto-update (Tauri updater), signed update manifests (needs a signing key held by the maintainer, and published releases)
+- [x] Auto-update (Tauri updater), signed update manifests. Opt-in check; install only on request. Turned on once the maintainer adds the signing key (see QA.md); not yet exercised against a real release
 - [x] Crash handling; no telemetry by default (any telemetry must be opt-in). A panic writes `crash.json` locally, the next launch shows it, and a failed background operation reports an error instead of hanging. There is no telemetry
 - [ ] Manual QA matrix: Win 10/11, macOS (Intel + Apple Silicon), Ubuntu + Fedora (checklist written in [QA.md](QA.md); not yet run)
 
@@ -114,7 +114,7 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
   - [x] Cleanup summary: space freed over time, from the audit log (`tidy summary`, and on the History screen)
   - [x] Old files finder (large files untouched for a year): `tidy old`, and an Old files screen
   - [x] Scheduled scans with an optional email report (never cleans by itself)
-  - [ ] Auto-update (also listed under Phase 7)
+  - [x] Auto-update (also listed under Phase 7)
   - [ ] Privacy cleaner (opt-in, cookies and history)
   - [ ] System-level cleanup with an elevated helper (separate, carefully audited)
 - [ ] Ideas backlog: localization

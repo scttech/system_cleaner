@@ -26,6 +26,7 @@ You can check a download against `SHA256SUMS.txt`.
 - Show any duplicate or large file in Explorer or Finder.
 - Search and sort on the Review and Duplicates screens.
 - A summary of how much space you have freed, month by month.
+- Updates from inside the app: check when you like (or at startup, if you turn that on), and install with one click. Updates are signed.
 - Old files finder: large files that have not changed in a long time, moved to the Trash only if you choose them.
 - Scheduled scans (daily, weekly or monthly) that never clean by themselves, with an optional email report sent through your own mail account.
 - Remove broken shortcuts you choose (Windows); they go to the Recycle Bin.
@@ -43,4 +44,4 @@ You can check a download against `SHA256SUMS.txt`.
 
 - Cleaning that needs administrator rights is not supported.
 - On macOS, Tidy cannot tell whether a file is in use. Close other apps before cleaning.
-- No automatic updates. New versions have to be downloaded by hand.
+- The `.deb` package cannot update itself. New versions have to be downloaded by hand.

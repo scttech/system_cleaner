@@ -116,9 +116,13 @@ Yes, if you give it a mail account to send with. Turn on **Email me what each sc
 
 Most providers need an **app password**, created in your account's security settings, instead of your normal password. Some, including many Outlook.com and work accounts, no longer allow signing in with a password at all; Tidy cannot send through those.
 
+## How do I update it?
+
+Open **About** and press **Check for updates**. If there is a new version, you can read what changed and press **Install and restart**. Tidy can also check each time it starts; that is off unless you turn it on, and it never installs anything without asking. If you installed the Linux `.deb`, download the new one from the releases page.
+
 ## Does it collect any data?
 
-No. There is no telemetry, and nothing is sent to us or anyone else. Logs and crash reports stay on your computer. The only thing Tidy ever sends is the email report, if you turn it on, through your own mail account.
+No. There is no telemetry, and nothing is sent to us or anyone else. Logs and crash reports stay on your computer. Tidy uses the internet for two things only: checking GitHub for a new version when you ask (or at startup, if you turn that on), and sending the email report, if you set one up, through your own mail account.
 
 ## Where does Tidy keep its own files?
 

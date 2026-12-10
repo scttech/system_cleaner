@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { app, init, applyTheme, dismissCrash } from "./lib/store.svelte";
+  import { app, init, applyTheme, dismissCrash, updates } from "./lib/store.svelte";
   import type { View } from "./lib/store.svelte";
   import Disclaimer from "./lib/Disclaimer.svelte";
   import DataMissing from "./lib/DataMissing.svelte";
@@ -61,6 +61,12 @@
               <p class="small muted">After you dismiss this, the report is kept at {app.crash.file}</p>
             </details>
             <button class="link" onclick={dismissCrash}>Dismiss</button>
+          </div>
+        {/if}
+        {#if updates.available && app.view !== "about"}
+          <div class="notice" role="status">
+            Tidy {updates.available.version} is available.
+            <button class="link" onclick={() => (app.view = "about")}>See what's new</button>
           </div>
         {/if}
         {#if app.error}

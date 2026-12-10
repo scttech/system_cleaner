@@ -32,7 +32,7 @@
 └──────────────────┘
 ```
 
-`crates/tidy-notify` sits between the core and both front ends: it runs a scheduled scan and sends the email report. It is the only crate that uses the network.
+`crates/tidy-notify` sits between the core and both front ends: it runs a scheduled scan and sends the email report. Apart from the app's update check, it is the only thing that uses the network.
 
 **Rule:** `tidy-core` must never depend on Tauri or any UI crate.
 
@@ -148,8 +148,11 @@ The operating system's scheduler starts the app with `--scheduled-scan`, which s
 
 The result is saved to `last-scan.json` (category totals, no file names) for the Dashboard. `tidy-notify` emails it if enabled and at least the chosen size was found: SMTP over TLS or required STARTTLS (`lettre`, using the system TLS library). The password is stored with `keyring` (Credential Manager, Keychain, Secret Service) under the user name, server and port, so it is never sent to a server it was not saved for.
 
+## Updates
+`app/src-tauri/src/update.rs` wraps `tauri-plugin-updater`. It reads `latest.json` from the latest GitHub release, only when the person asks or has enabled `check_updates` (off by default). The plugin verifies each download against the public key in `tauri.conf.json` and does not allow downgrades. Installing is refused while an operation is running. A build with no key, and a Linux package install (which would need root), point to the download page instead. The installers workflow signs update files when the key secrets are set, and `scripts/latest-json.py` writes the manifest.
+
 ## Packaging
-`.github/workflows/installers.yml` builds a per-user NSIS installer (Windows), a universal DMG (macOS) and deb/AppImage (Linux, on Ubuntu 22.04). It runs by hand (artifacts only) or on a `v*` tag, which also creates a draft pre-release with checksums and the matching CHANGELOG section as notes; the tag must match the app version. A person publishes the draft. Nothing is code-signed yet. Test them with [QA.md](QA.md).
+`.github/workflows/installers.yml` builds a per-user NSIS installer (Windows), a universal DMG (macOS) and deb/AppImage (Linux, on Ubuntu 22.04). It runs by hand (artifacts only) or on a `v*` tag, which also creates a draft release with checksums and the matching CHANGELOG section as notes; the tag must match the app version. A person publishes the draft. Nothing is code-signed yet. Test them with [QA.md](QA.md).
 
 ## Testing strategy
 A disposable Linux container (`docker/Dockerfile`, `scripts/e2e-linux.sh`) runs the full suite as a normal user and then a real clean against a synthetic home, including a tampered plan that must be refused. The script refuses to run outside a container.

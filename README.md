@@ -9,7 +9,7 @@
 
 A cross-platform (Windows, macOS, Linux) system cleanup utility with a polished, friendly GUI. Built with a Rust core and a Tauri 2 shell.
 
-> **Status:** Pre-release. The core, command-line tool and desktop app are working; installers can be built but are untested and unsigned, and there is no auto-update yet (Phase 7). See [ROADMAP.md](docs/ROADMAP.md).
+> **Status:** Pre-release. The core, command-line tool and desktop app are working; installers can be built but are untested and unsigned, and auto-update is built but needs a signing key before it works. See [ROADMAP.md](docs/ROADMAP.md).
 
 **Is it safe? What does it delete?** See the [FAQ](docs/FAQ.md). Changes are listed in the [CHANGELOG](CHANGELOG.md).
 

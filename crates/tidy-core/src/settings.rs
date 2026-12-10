@@ -70,6 +70,8 @@ pub struct Settings {
     pub advanced: AdvancedRules,
     /// Scheduled scans and email reports.
     pub schedule: ScheduleSettings,
+    /// Ask for a newer version each time the app starts. Off unless turned on.
+    pub check_updates: bool,
 }
 
 /// Not derived: a settings file that lacks a field must get the *cautious* value (in-use
@@ -86,6 +88,7 @@ impl Default for Settings {
             detect_in_use: true,
             advanced: AdvancedRules::default(),
             schedule: ScheduleSettings::default(),
+            check_updates: false,
         }
     }
 }

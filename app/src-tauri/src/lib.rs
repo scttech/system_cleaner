@@ -7,6 +7,7 @@
 
 mod ops;
 mod state;
+mod update;
 
 use std::path::PathBuf;
 
@@ -955,7 +956,9 @@ pub fn run() {
     let shared = Shared::new().expect("could not locate the application data folder");
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(shared)
+        .manage(update::Pending::default())
         .invoke_handler(tauri::generate_handler![
             app_info,
             get_disclaimer,
@@ -1002,6 +1005,10 @@ pub fn run() {
             save_schedule,
             send_test_email,
             forget_email_password,
+            update::update_support,
+            update::check_update,
+            update::install_update,
+            update::open_download_page,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tidy");

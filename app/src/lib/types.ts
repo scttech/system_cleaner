@@ -124,6 +124,15 @@ export interface Settings {
   detect_in_use: boolean;
   advanced: AdvancedRules;
   schedule: ScheduleSettings;
+  check_updates: boolean;
+}
+export interface UpdateSupport {
+  problem: string | null;
+  download_page: string;
+}
+export interface AvailableUpdate {
+  version: string;
+  notes: string | null;
 }
 export type Frequency = "off" | "daily" | "weekly" | "monthly";
 export interface EmailSettings {

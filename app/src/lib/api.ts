@@ -22,6 +22,10 @@ export const api = {
   sendTestEmail: (email: T.EmailSettings, password: string | null) =>
     invoke<void>("send_test_email", { email, password }),
   forgetEmailPassword: () => invoke<void>("forget_email_password"),
+  updateSupport: () => invoke<T.UpdateSupport>("update_support"),
+  checkUpdate: () => invoke<T.AvailableUpdate | null>("check_update"),
+  installUpdate: () => invoke<void>("install_update"),
+  openDownloadPage: () => invoke<void>("open_download_page"),
   listTargets: () => invoke<T.TargetInfo[]>("list_targets"),
   cancel: (opId: string) => invoke<void>("cancel", { opId }),
   startScan: () => invoke<string>("start_scan"),

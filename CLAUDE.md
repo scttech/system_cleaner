@@ -11,6 +11,7 @@ Cross-platform (Windows, macOS, Linux) system cleanup utility. Rust core (`tidy-
 - `tidy-core` must not depend on Tauri or any UI crate.
 - No RAM "optimizers", no auto-uninstall, no deleting startup entries (disable/enable only). Read-only reports about the registry and processes (`insights`) are allowed; never stop a process. Registry writes exist in exactly two places: the startup manager's per-user `StartupApproved` toggle, and the opt-in `tidy registry clean` (current user's `Uninstall`/`App Paths` children only, backed up first, undoable). Both go through the `regclean`/startup safety paths. Never write to the registry anywhere else, and never against this machine's real registry in tests (throwaway scratch keys only).
 - User-level only. No elevation in v1.
+- Updates are never installed without a click. Never generate, read or commit the update signing key.
 - No telemetry. No network calls besides the optional update check and the opt-in email report (`tidy-notify`, to the mail server the user typed in; TLS only; password only in the OS keychain). `tidy-core` makes no network calls.
 - Scheduled runs scan only. They never clean.
 

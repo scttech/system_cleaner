@@ -4,6 +4,17 @@ Run this before each release, using the installers from the **Installers** workf
 
 **Use a virtual machine or a spare computer for every cleaning step.** Never test cleaning on a machine whose files you care about. Take a snapshot first so you can roll back.
 
+## One-time setup: the update key
+
+Installed copies only accept updates signed with your key. Do this once, before the first release that people will install.
+
+1. In `app/`, run `npm run tauri signer generate -- -w ~/.tauri/tidy.key` and choose a password.
+2. Paste the **public** key (the contents of `tidy.key.pub`) into `plugins.updater.pubkey` in `app/src-tauri/tauri.conf.json`, and commit it.
+3. In the GitHub repository, under **Settings → Secrets and variables → Actions**, add `TAURI_SIGNING_PRIVATE_KEY` (the contents of `tidy.key`) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+4. Keep a backup of the private key and password somewhere safe, and never commit them. If they are lost, installed copies can never update again and people have to reinstall by hand.
+
+The repository's releases must be public, because installed copies download from them without signing in.
+
 ## Releasing
 
 1. Set the version in `Cargo.toml`, `app/src-tauri/Cargo.toml`, `app/src-tauri/tauri.conf.json` and `app/package.json`, and update both lock files.
@@ -11,7 +22,7 @@ Run this before each release, using the installers from the **Installers** workf
 3. Check that CI passes, then tag and push: `git tag v0.1.0` and `git push origin v0.1.0`.
 4. Wait for the **Installers** workflow. It creates a draft release.
 5. Run the checks below on the draft's installers.
-6. Publish the draft on the Releases page. If something failed, delete the draft and the tag, fix it, and start again.
+6. Publish the draft on the Releases page, as a normal release: installed copies do not see pre-releases. If something failed, delete the draft and the tag, fix it, and start again.
 
 ## Platforms
 
@@ -90,6 +101,14 @@ Put this in `crash.json` in Tidy's data folder (Windows `%APPDATA%\Tidy`, macOS 
 
 - [ ] The next launch shows the notice with those details.
 - [ ] After **Dismiss** and a relaunch it does not come back.
+
+### Updating
+Needs two releases: install the older one, then publish the newer.
+- [ ] **About → Check for updates** finds the new version and shows its notes.
+- [ ] **Install and restart** updates Tidy; settings, history and any schedule are still there.
+- [ ] With "Check for updates when Tidy starts" off, no notice appears on launch. With it on, it does.
+- [ ] Offline, checking shows an error and the rest of Tidy works.
+- [ ] The `.deb` install says it cannot update itself and offers the download page.
 
 ### Uninstall
 - [ ] The app uninstalls cleanly. Tidy's data folder (settings, audit log) may remain.
