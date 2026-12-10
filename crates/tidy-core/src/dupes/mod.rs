@@ -72,6 +72,8 @@ pub struct DupeOptions {
     /// Skip folders below a root whose name starts with a dot. Tools keep their own state
     /// there (`.expo`, `.rustup`, `.vscode`, ...), often with deliberate copies.
     pub skip_dot_dirs: bool,
+    /// File extensions to ignore, lowercase and without the leading dot.
+    pub ignore_extensions: Vec<String>,
 }
 
 impl DupeOptions {
@@ -82,6 +84,7 @@ impl DupeOptions {
             ignore: Vec::new(),
             skip_dir_names: DEFAULT_SKIP_DIRS.iter().map(|s| s.to_string()).collect(),
             skip_dot_dirs: true,
+            ignore_extensions: Vec::new(),
         }
     }
 }
@@ -197,6 +200,11 @@ pub fn find(
             .map(|s| s.to_lowercase())
             .collect(),
         ignore,
+        ignore_endings: options
+            .ignore_extensions
+            .iter()
+            .map(|e| format!(".{}", e.to_lowercase()))
+            .collect(),
         policy,
         cancel,
         skipped: AtomicU64::new(0),

@@ -23,6 +23,7 @@ This document defines Tidy's safety model and the legal notice shown to users.
 16. **Duplicates: you choose, and one copy always stays.** Tidy never picks duplicates to remove on its own. Before a copy goes to the Trash (never permanent deletion) the executor re-checks that a kept copy still exists with identical content and that the copy is still identical to it; hard links, changed files and files outside the searched folders are left alone.
 11. **Audit log** of every action, viewable by the user.
 12. **User-level only.** No admin/root operations in v1.
+    Advanced settings can change preferences or make Tidy more cautious, never less: a Review category cannot be pre-selected, a Trash category cannot be made permanent, and the protections above cannot be turned off.
     Crash reports stay on this computer (`crash.json` in Tidy's data folder); nothing is ever sent.
 
 ## Risk levels shown in the UI

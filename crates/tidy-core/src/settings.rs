@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
+use crate::advanced::AdvancedRules;
 use crate::plan::PlanPath;
 use crate::scan::AgePolicy;
 
@@ -64,6 +65,8 @@ pub struct Settings {
     pub exclusions: Vec<PlanPath>,
     /// Skip files that another program has open.
     pub detect_in_use: bool,
+    /// Changes to the internal rules.
+    pub advanced: AdvancedRules,
 }
 
 /// Not derived: a settings file that lacks a field must get the *cautious* value (in-use
@@ -78,6 +81,7 @@ impl Default for Settings {
             min_age_secs: BTreeMap::new(),
             exclusions: Vec::new(),
             detect_in_use: true,
+            advanced: AdvancedRules::default(),
         }
     }
 }

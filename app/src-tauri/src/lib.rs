@@ -12,6 +12,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
+use tidy_core::advanced::{self, AdvancedRules};
 use tidy_core::audit::AuditLog;
 use tidy_core::clean::{ExecOptions, Executor, OsDisposer};
 use tidy_core::crash::{self, CrashReport, CrashStore};
@@ -123,9 +124,37 @@ fn get_settings(s: State<'_, Shared>) -> Settings {
 #[tauri::command]
 fn save_settings(s: State<'_, Shared>, settings: Settings) -> Res<()> {
     // The disclaimer record is only ever written by `accept_disclaimer`.
+    let current = s.settings().load();
     let mut next = settings;
-    next.disclaimer = s.settings().load().disclaimer;
-    s.settings().save(&next).map_err(err)
+    next.disclaimer = current.disclaimer;
+    next.advanced.normalize();
+    s.settings().save(&next).map_err(err)?;
+    forget_stale_scan(&s, &current.advanced, &next.advanced);
+    Ok(())
+}
+
+#[tauri::command]
+fn restore_advanced_defaults(s: State<'_, Shared>) -> Res<()> {
+    let mut next = s.settings().load();
+    let before = std::mem::take(&mut next.advanced);
+    s.settings().save(&next).map_err(err)?;
+    forget_stale_scan(&s, &before, &next.advanced);
+    Ok(())
+}
+
+/// A scan records how each category would be removed. If that has changed, the scan must
+/// not be used: the confirmation could promise the Trash and then delete permanently.
+fn forget_stale_scan(s: &Shared, before: &AdvancedRules, after: &AdvancedRules) {
+    if before.trash_instead != after.trash_instead {
+        *s.scan.lock().unwrap() = None;
+    }
+}
+
+/// The built-in categories with the person's choices applied.
+fn configured_targets(loc: &Locations, cfg: &Settings) -> Vec<targets::Target> {
+    let mut all = targets::builtin(loc);
+    cfg.advanced.apply_to_targets(&mut all);
+    all
 }
 
 #[derive(Serialize)]
@@ -134,6 +163,7 @@ struct TargetInfo {
     label: String,
     risk: tidy_core::plan::Risk,
     default_age_secs: Option<u64>,
+    can_use_trash: bool,
 }
 
 #[derive(Serialize)]
@@ -202,6 +232,7 @@ fn list_targets() -> Res<Vec<TargetInfo>> {
         .into_iter()
         .map(|t| TargetInfo {
             default_age_secs: t.min_age.map(|d| d.as_secs()),
+            can_use_trash: advanced::can_use_trash(&t),
             id: t.id,
             label: t.label,
             risk: t.risk,
@@ -222,7 +253,7 @@ fn start_scan(app: AppHandle, s: State<'_, Shared>) -> Res<String> {
     let cfg = s.settings().load();
     let shared = s.inner().clone();
     Ok(ops::spawn(&app, s.inner(), move |sink, cancel| {
-        let targets = targets::builtin(&loc);
+        let targets = configured_targets(&loc, &cfg);
         let options = ScanOptions {
             include_advanced: cfg.show_advanced,
             ages: cfg.age_policy(),
@@ -340,7 +371,7 @@ fn start_clean(
     let audit = AuditLog::open_default().map_err(err)?;
     let shared = s.inner().clone();
     Ok(ops::spawn(&app, s.inner(), move |sink, cancel| {
-        let targets = targets::builtin(&loc);
+        let targets = configured_targets(&loc, &cfg);
         let policy = Policy::for_current_os();
         let report = Executor::new(&targets, &policy, &OsDisposer, &audit)
             .with_options(ExecOptions {
@@ -382,6 +413,7 @@ fn start_find_dupes(
     let roots: Vec<PathBuf> = roots.into_iter().map(PathBuf::from).collect();
     let mut options = DupeOptions::new(roots);
     options.min_size = min_size.max(1);
+    s.settings().load().advanced.apply_to_dupes(&mut options);
     let shared = s.inner().clone();
     Ok(ops::spawn(&app, s.inner(), move |sink, cancel| {
         let result =
@@ -528,11 +560,12 @@ fn usage_view(s: State<'_, Shared>, id: usize) -> Option<usage::View> {
 
 #[tauri::command]
 fn usage_largest(s: State<'_, Shared>) -> Vec<usage::LargeFile> {
+    let limit = s.settings().load().advanced.largest_files;
     s.usage
         .lock()
         .unwrap()
         .as_ref()
-        .map(|u| u.largest_files(usage::FILES_PER_FOLDER))
+        .map(|u| u.largest_files(limit.min(usage::FILES_PER_FOLDER)))
         .unwrap_or_default()
 }
 
@@ -621,6 +654,7 @@ pub fn run() {
             dismiss_crash,
             get_settings,
             save_settings,
+            restore_advanced_defaults,
             list_targets,
             data_location,
             move_data,

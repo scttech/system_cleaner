@@ -27,6 +27,7 @@ You can check a download against `SHA256SUMS.txt`.
 - Startup manager that switches programs off and on without deleting anything.
 - History with undo for startup and registry changes, and an audit log of every action.
 - Option to keep Tidy's records on another drive.
+- Advanced settings for the duplicate finder, default selections and moving caches to the Trash, with Restore defaults.
 - Read-only reports on memory use, stale registry entries and broken shortcuts.
 - Desktop app with light and dark themes, and a command-line tool (built from source).
 - Opt-in cleanup of stale registry entries on Windows, command line only, backed up and undoable.

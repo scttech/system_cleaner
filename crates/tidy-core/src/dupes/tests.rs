@@ -171,6 +171,19 @@ fn dot_folders_are_skipped_unless_chosen_or_asked_for() {
 }
 
 #[test]
+fn ignored_file_types_are_matched_whatever_their_case() {
+    let f = fx();
+    for name in ["a.DLL", "b.dll", "c.bin", "d.bin"] {
+        put(&f.root.join(name), b"same bytes");
+    }
+    let o = DupeOptions {
+        ignore_extensions: vec!["dll".into()],
+        ..opts(&f)
+    };
+    assert_eq!(names(&run(&o).groups[0]), ["c.bin", "d.bin"]);
+}
+
+#[test]
 fn protected_trees_are_not_searched() {
     let f = fx();
     put(&f.root.join("a"), b"data data");

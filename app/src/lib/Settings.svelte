@@ -2,6 +2,7 @@
   import { app, updateSettings, applyTheme, changeDataLocation } from "./store.svelte";
   import { api, pickFolders } from "./api";
   import Modal from "./Modal.svelte";
+  import AdvancedSettings from "./AdvancedSettings.svelte";
   import { ageText, pathText } from "./format";
   import type { Theme } from "./types";
 
@@ -106,6 +107,8 @@
     </ul>
     <button class="btn" onclick={addExclusion}>Add folder…</button>
   </fieldset>
+
+  <AdvancedSettings />
 
   <fieldset>
     <legend>Where Tidy keeps its records</legend>

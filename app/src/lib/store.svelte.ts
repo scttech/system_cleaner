@@ -118,19 +118,40 @@ export async function updateSettings(patch: Partial<T.Settings>) {
   const next = { ...app.settings, ...patch };
   try {
     await api.saveSettings(next);
-    app.settings = await api.getSettings();
+    await reloadSettings();
   } catch (e) {
     fail(e);
   }
 }
 
+export async function restoreAdvancedDefaults() {
+  try {
+    await api.restoreAdvancedDefaults();
+    await reloadSettings();
+    app.notice = "Advanced settings are back to their defaults.";
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** Reloads settings, and follows up on what a change means for the current scan. */
+async function reloadSettings() {
+  const before = app.settings?.advanced.unticked.join();
+  app.settings = await api.getSettings();
+  if (!app.scan) return;
+  // The backend drops a scan that no longer matches the settings.
+  app.scan = await api.getScan();
+  if (!app.scan || app.settings.advanced.unticked.join() !== before) resetSelection();
+}
+
 // ---- scan and selection ---------------------------------------------------------------
 
-/** Safe categories are pre-selected; everything else starts unticked. */
+/** Safe categories are pre-selected (unless turned off in Settings); the rest start unticked. */
 export function resetSelection() {
   const sel: Record<string, SvelteSet<number>> = {};
   for (const c of app.scan?.categories ?? []) {
-    sel[c.target_id] = new SvelteSet(c.risk === "safe" ? c.items.map((_, i) => i) : []);
+    const tick = c.risk === "safe" && !app.settings?.advanced.unticked.includes(c.target_id);
+    sel[c.target_id] = new SvelteSet(tick ? c.items.map((_, i) => i) : []);
   }
   app.selection = sel;
 }

@@ -113,12 +113,22 @@ export interface Settings {
   min_age_secs: Record<string, number>;
   exclusions: RawPath[];
   detect_in_use: boolean;
+  advanced: AdvancedRules;
+}
+export interface AdvancedRules {
+  dupe_skip_folders: string[];
+  dupe_search_dot_folders: boolean;
+  dupe_ignore_types: string[];
+  unticked: string[];
+  trash_instead: string[];
+  largest_files: number;
 }
 export interface TargetInfo {
   id: string;
   label: string;
   risk: Risk;
   default_age_secs: number | null;
+  can_use_trash: boolean;
 }
 export interface AppInfo {
   version: string;

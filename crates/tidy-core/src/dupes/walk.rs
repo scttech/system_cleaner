@@ -26,6 +26,8 @@ pub(super) struct Walker<'a> {
     /// Also skip every folder whose name starts with a dot.
     pub skip_dot_dirs: bool,
     pub ignore: Option<GlobSet>,
+    /// Lowercase file name endings such as `.dll` that are ignored.
+    pub ignore_endings: Vec<String>,
     pub policy: &'a Policy,
     pub cancel: &'a CancelToken,
     pub skipped: AtomicU64,
@@ -107,6 +109,12 @@ impl Walker<'_> {
         }
         if self.ignore.as_ref().is_some_and(|g| g.is_match(&path)) {
             return None;
+        }
+        if !self.ignore_endings.is_empty() {
+            let name = path.file_name()?.to_string_lossy().to_lowercase();
+            if self.ignore_endings.iter().any(|e| name.ends_with(e)) {
+                return None;
+            }
         }
         Some(Entry {
             size: md.len(),

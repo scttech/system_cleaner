@@ -15,6 +15,7 @@ export const api = {
   useDefaultData: () => invoke<void>("use_default_data"),
   getSettings: () => invoke<T.Settings>("get_settings"),
   saveSettings: (settings: T.Settings) => invoke<void>("save_settings", { settings }),
+  restoreAdvancedDefaults: () => invoke<void>("restore_advanced_defaults"),
   listTargets: () => invoke<T.TargetInfo[]>("list_targets"),
   cancel: (opId: string) => invoke<void>("cancel", { opId }),
   startScan: () => invoke<string>("start_scan"),

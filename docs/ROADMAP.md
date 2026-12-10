@@ -105,7 +105,18 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
 - [~] v0.1 public beta, GitHub Releases, CHANGELOG (version 0.1.0, [CHANGELOG](../CHANGELOG.md), draft-release workflow and reporting templates done; not yet tagged or published. Run [QA.md](QA.md) first)
 - [~] Docs site / FAQ ("Is it safe?", "What does it delete?") ([FAQ.md](FAQ.md) written; no separate site)
 - [x] Disk space visualizer (`tidy usage`, and the Disk space screen: treemap, folder list, largest files; read-only)
-- [ ] Ideas backlog: scheduled cleanups, privacy cleaner (opt-in, cookies/history), elevated helper for system caches (separate, carefully audited), localization
+- [x] Advanced settings with Restore defaults
+- [ ] Next features, in order (small to large):
+  - [ ] Show in Explorer / Finder from Duplicates and Disk space
+  - [ ] Search and sort on Review and Duplicates
+  - [ ] File preview for duplicates
+  - [ ] Cleanup summary: space freed over time, from the audit log
+  - [ ] Old files finder (large files untouched for a year)
+  - [ ] Scheduled scan reminder (never cleans by itself)
+  - [ ] Auto-update (also listed under Phase 7)
+  - [ ] Privacy cleaner (opt-in, cookies and history)
+  - [ ] System-level cleanup with an elevated helper (separate, carefully audited)
+- [ ] Ideas backlog: localization
 
 ---
 
