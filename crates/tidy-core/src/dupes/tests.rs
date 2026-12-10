@@ -248,7 +248,10 @@ fn groups_are_ordered_by_reclaimable_space() {
 fn json_round_trip_keeps_non_unicode_paths() {
     let f = fx();
     let odd = f.root.join(non_unicode_name());
-    put(&odd, b"odd twin");
+    if fs::write(&odd, b"odd twin").is_err() {
+        eprintln!("skipped: filesystem rejects non-Unicode names");
+        return;
+    }
     put(&f.root.join("plain"), b"odd twin");
     let r = run(&opts(&f));
     let back: DupeResult = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();

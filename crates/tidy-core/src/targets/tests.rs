@@ -80,6 +80,8 @@ fn builtin_targets_are_well_formed() {
                 t.id.contains("trash")
                     || t.id.contains("recycle")
                     || t.id.starts_with("dev.")
+                    // A developer cache too, but it keeps its platform prefix.
+                    || t.id == "mac.xcode-derived-data"
                     || t.needs_elevation,
                 "{} deletes permanently but is not Safe",
                 t.id

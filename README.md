@@ -5,6 +5,8 @@
   </picture>
 </h1>
 
+[![CI](https://github.com/scttech/system_cleaner/actions/workflows/ci.yml/badge.svg)](https://github.com/scttech/system_cleaner/actions/workflows/ci.yml)
+
 A cross-platform (Windows, macOS, Linux) system cleanup utility with a polished, friendly GUI. Built with a Rust core and a Tauri 2 shell.
 
 > **Status:** Pre-release. The core, command-line tool and desktop app are working; installers, signing and auto-update (Phase 7) are not done yet. See [ROADMAP.md](docs/ROADMAP.md).
