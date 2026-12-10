@@ -107,7 +107,7 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
 - [x] Disk space visualizer (`tidy usage`, and the Disk space screen: treemap, folder list, largest files; read-only)
 - [x] Advanced settings with Restore defaults
 - [ ] Next features, in order (small to large):
-  - [ ] Show in Explorer / Finder from Duplicates and Disk space
+  - [x] Show in Explorer / Finder from Duplicates and Disk space
   - [ ] Search and sort on Review and Duplicates
   - [ ] File preview for duplicates
   - [ ] Cleanup summary: space freed over time, from the audit log

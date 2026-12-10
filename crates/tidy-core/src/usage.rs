@@ -83,6 +83,7 @@ pub struct View {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LargeFile {
+    pub id: usize,
     pub path: String,
     pub bytes: u64,
     /// The folder that holds it.
@@ -286,6 +287,13 @@ impl Usage {
         }
     }
 
+    /// The exact path of a file or folder. `None` for an unknown id, and for the lumped
+    /// "smaller files", which are not one thing on disk.
+    pub fn path(&self, id: usize) -> Option<PathBuf> {
+        self.nodes.get(id).filter(|n| n.kind != Kind::SmallFiles)?;
+        Some(self.path_of(id))
+    }
+
     /// The folder with this id. `None` if there is no such folder.
     pub fn view(&self, id: usize) -> Option<View> {
         let node = self.nodes.get(id).filter(|n| n.kind == Kind::Folder)?;
@@ -314,6 +322,7 @@ impl Usage {
         ids.into_iter()
             .take(limit)
             .map(|i| LargeFile {
+                id: i,
                 path: self.path_of(i).display().to_string(),
                 bytes: self.nodes[i].bytes,
                 folder_id: self.nodes[i].parent.unwrap_or(0),
@@ -372,6 +381,9 @@ mod tests {
         let largest = u.largest_files(1);
         assert_eq!(largest[0].bytes, 900);
         assert!(largest[0].path.ends_with("huge.bin"));
+        let exact = u.path(largest[0].id).unwrap();
+        assert_eq!(exact, t.path().join("a/b/c/huge.bin"));
+        assert!(u.path(999).is_none());
         assert!(u.view(largest[0].folder_id).unwrap().path.ends_with("c"));
     }
 
@@ -390,6 +402,18 @@ mod tests {
             .unwrap();
         assert_eq!((rest.files, rest.bytes), (7, 14));
         assert_eq!(v.bytes, v.entries.iter().map(|e| e.bytes).sum::<u64>());
+    }
+
+    #[test]
+    fn lumped_files_have_no_path() {
+        let t = tempfile::tempdir().unwrap();
+        for i in 0..=FILES_PER_FOLDER {
+            write_file(&t.path().join(format!("{i:03}")), 2);
+        }
+        let u = run(t.path());
+        let entries = u.view(0).unwrap().entries;
+        let rest = entries.iter().find(|e| e.kind == Kind::SmallFiles).unwrap();
+        assert!(u.path(rest.id).is_none());
     }
 
     #[test]

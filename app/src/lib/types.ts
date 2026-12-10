@@ -202,6 +202,7 @@ export interface UsageView {
   skipped: number;
 }
 export interface LargeFile {
+  id: number;
   path: string;
   bytes: number;
   folder_id: number;

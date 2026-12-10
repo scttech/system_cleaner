@@ -569,6 +569,41 @@ fn usage_largest(s: State<'_, Shared>) -> Vec<usage::LargeFile> {
         .unwrap_or_default()
 }
 
+// ---- Show in the file manager ---------------------------------------------------------
+
+/// Opens the folder holding `path` with it highlighted. Never opens or runs the item.
+fn reveal(path: &std::path::Path) -> Res<()> {
+    if std::fs::symlink_metadata(path).is_err() {
+        return Err(format!("{} is no longer there.", path.display()));
+    }
+    tauri_plugin_opener::reveal_item_in_dir(path).map_err(err)
+}
+
+#[tauri::command]
+fn reveal_dupe(s: State<'_, Shared>, group: usize, file: usize) -> Res<()> {
+    let path = s
+        .dupes
+        .lock()
+        .unwrap()
+        .as_ref()
+        .and_then(|(r, _)| r.groups.get(group)?.files.get(file))
+        .map(|f| f.path.0.clone())
+        .ok_or("that file is no longer in the results")?;
+    reveal(&path)
+}
+
+#[tauri::command]
+fn reveal_usage(s: State<'_, Shared>, id: usize) -> Res<()> {
+    let path = s
+        .usage
+        .lock()
+        .unwrap()
+        .as_ref()
+        .and_then(|u| u.path(id))
+        .ok_or("that item is no longer in the results")?;
+    reveal(&path)
+}
+
 // ---- Startup, history, insights ------------------------------------------------------
 
 #[tauri::command]
@@ -673,6 +708,8 @@ pub fn run() {
             start_usage,
             usage_view,
             usage_largest,
+            reveal_dupe,
+            reveal_usage,
             list_startup,
             set_startup,
             history,

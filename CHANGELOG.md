@@ -23,6 +23,7 @@ You can check a download against `SHA256SUMS.txt`.
 - Cleanup of temporary files, browser caches, trash, logs and crash reports. Nothing changes until you review and confirm.
 - Developer caches (npm, Yarn, pnpm, pip, Cargo, Gradle, Maven, Go, NuGet, JetBrains, Playwright, Puppeteer), each showing what it costs to rebuild. None are selected for you.
 - Disk space view: a treemap of what is taking up room, and the largest files. Read-only.
+- Show any duplicate or large file in Explorer or Finder.
 - Duplicate file finder that always keeps at least one copy and moves the rest to the Trash.
 - Startup manager that switches programs off and on without deleting anything.
 - History with undo for startup and registry changes, and an audit log of every action.

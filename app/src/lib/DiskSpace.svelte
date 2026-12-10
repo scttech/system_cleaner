@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { app, usage, loadUsagePlaces, measureUsage, openUsageFolder } from "./store.svelte";
-  import { pickFolders } from "./api";
+  import { app, usage, loadUsagePlaces, measureUsage, openUsageFolder, reveal, revealLabel } from "./store.svelte";
+  import { api, pickFolders } from "./api";
   import { humanBytes } from "./format";
   import { squarify } from "./treemap";
   import RunProgress from "./RunProgress.svelte";
@@ -65,7 +65,10 @@
       {/if}
     {/each}
   </nav>
-  <p><strong>{humanBytes(view.bytes)}</strong> in {view.files.toLocaleString()} files.</p>
+  <div class="row between">
+    <p><strong>{humanBytes(view.bytes)}</strong> in {view.files.toLocaleString()} files.</p>
+    <button class="btn" onclick={() => reveal(() => api.revealUsage(view!.id))}>{revealLabel()}</button>
+  </div>
 
   {#if blocks.length === 0}
     <section class="card"><p class="muted">This folder is empty.</p></section>
@@ -90,7 +93,7 @@
     <p class="small muted">Bigger blocks take more space. Click a coloured block to look inside that folder.</p>
 
     <table>
-      <thead><tr><th scope="col">Name</th><th scope="col">Size</th><th scope="col">Share</th><th scope="col">Files</th></tr></thead>
+      <thead><tr><th scope="col">Name</th><th scope="col">Size</th><th scope="col">Share</th><th scope="col">Files</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>
         {#each view.entries.slice(0, 100) as e (e.id)}
           <tr>
@@ -107,6 +110,11 @@
               <span class="small">{share(e.bytes).toFixed(0)}%</span>
             </td>
             <td>{e.files.toLocaleString()}</td>
+            <td class="act">
+              {#if e.kind !== "small_files"}
+                <button class="link small" aria-label="{revealLabel()}: {e.name}" onclick={() => reveal(() => api.revealUsage(e.id))}>{revealLabel()}</button>
+              {/if}
+            </td>
           </tr>
         {/each}
       </tbody>
@@ -118,12 +126,13 @@
     <details style="margin-top:1.2rem">
       <summary>Largest files in {view.crumbs[0].name}</summary>
       <table>
-        <thead><tr><th scope="col">File</th><th scope="col">Size</th></tr></thead>
+        <thead><tr><th scope="col">File</th><th scope="col">Size</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>
           {#each usage.largest as f}
             <tr>
               <td class="wide"><button class="link mono" title="Show its folder" onclick={() => openUsageFolder(f.folder_id)}>{f.path}</button></td>
               <td>{humanBytes(f.bytes)}</td>
+              <td class="act"><button class="link small" aria-label="{revealLabel()}: {f.path}" onclick={() => reveal(() => api.revealUsage(f.id))}>{revealLabel()}</button></td>
             </tr>
           {/each}
         </tbody>
@@ -149,6 +158,7 @@
   .block .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   td.wide { width: 100%; word-break: break-all; }
   td button.link { text-align: left; }
+  td.act { white-space: nowrap; }
   .bar { display: inline-block; width: 6rem; height: .5rem; background: var(--border); border-radius: 4px; overflow: hidden; margin-right: .4rem; }
   .bar span { display: block; height: 100%; background: var(--accent); }
 </style>

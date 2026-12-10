@@ -304,6 +304,21 @@ export async function openUsageFolder(id: number) {
   if (view) usage.view = view;
 }
 
+/** What the system calls "show this file in its folder". */
+export function revealLabel(): string {
+  const os = app.info?.os;
+  return os === "windows" ? "Show in Explorer" : os === "macos" ? "Show in Finder" : "Show in folder";
+}
+
+export async function reveal(show: () => Promise<void>) {
+  app.error = "";
+  try {
+    await show();
+  } catch (e) {
+    fail(e);
+  }
+}
+
 export function applyTheme(theme: T.Theme | undefined) {
   const root = document.documentElement;
   if (!theme || theme === "system") root.removeAttribute("data-theme");

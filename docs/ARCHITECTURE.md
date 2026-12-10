@@ -128,6 +128,8 @@ Frontend (`app/src`, Svelte 5 + TypeScript): `lib/api.ts` is the only file that 
 ## Disk usage
 `usage.rs` walks a root in parallel, never following links or crossing mount points, and keeps every folder but only the 50 largest files in each (the rest are summed). The app holds the tree and the UI asks for one folder at a time by node id. It is strictly read-only; the treemap layout is the only logic in the frontend (`treemap.ts`).
 
+"Show in Explorer/Finder" takes a node id or a duplicate group and file index, never a path, and only reveals the item (`tauri-plugin-opener`, called from Rust).
+
 ## Advanced settings
 `advanced.rs` holds the rules a person may change (duplicate skips, which Safe categories start ticked, Trash instead of permanent delete, size of the largest-files list) and applies them to targets and duplicate options. They are used by the app; the CLI has its own flags. Changing a delete mode discards the stored scan.
 

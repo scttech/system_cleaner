@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { app, dupes, dupePicked, dupeKey, dupeSavings, findDupes, removeDupes, suggestDupes } from "./store.svelte";
-  import { pickFolders } from "./api";
+  import { app, dupes, dupePicked, dupeKey, dupeSavings, findDupes, removeDupes, suggestDupes, reveal, revealLabel } from "./store.svelte";
+  import { api, pickFolders } from "./api";
   import { dateText, humanBytes, pathText } from "./format";
   import Modal from "./Modal.svelte";
   import RunProgress from "./RunProgress.svelte";
@@ -97,11 +97,14 @@
         </summary>
         <div class="items">
           {#each g.files as f, fi}
-            <label class="item">
-              <input type="checkbox" checked={dupePicked.has(dupeKey(gi, fi))} disabled={lastLeft(gi, fi)} onchange={(e) => toggle(gi, fi, e.currentTarget.checked)} />
-              <span class="mono">{pathText(f.path)}</span>
-              <span class="small muted">{dateText(f.modified_unix)}</span>
-            </label>
+            <div class="item">
+              <label class="item grow">
+                <input type="checkbox" checked={dupePicked.has(dupeKey(gi, fi))} disabled={lastLeft(gi, fi)} onchange={(e) => toggle(gi, fi, e.currentTarget.checked)} />
+                <span class="mono">{pathText(f.path)}</span>
+                <span class="small muted">{dateText(f.modified_unix)}</span>
+              </label>
+              <button class="link small" aria-label="{revealLabel()}: {pathText(f.path)}" onclick={() => reveal(() => api.revealDupe(gi, fi))}>{revealLabel()}</button>
+            </div>
           {/each}
           <p class="small muted">Tick the copies to remove. The last unticked copy is locked so one always stays.</p>
         </div>

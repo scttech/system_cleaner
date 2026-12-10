@@ -30,6 +30,8 @@ export const api = {
     invoke<T.GroupSelection[]>("suggest_dupes", { strategy }),
   startRemoveDupes: (selection: T.GroupSelection[], dryRun: boolean) =>
     invoke<string>("start_remove_dupes", { selection, dryRun }),
+  revealDupe: (group: number, file: number) => invoke<void>("reveal_dupe", { group, file }),
+  revealUsage: (id: number) => invoke<void>("reveal_usage", { id }),
   usagePlaces: () => invoke<string[]>("usage_places"),
   startUsage: (root: string) => invoke<string>("start_usage", { root }),
   usageView: (id: number) => invoke<T.UsageView | null>("usage_view", { id }),
