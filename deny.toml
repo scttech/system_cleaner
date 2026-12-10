@@ -3,6 +3,10 @@ yanked = "deny"
 
 [licenses]
 allow = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib", "CC0-1.0"]
+# MPL-2.0 is copyleft only for the library's own files, so using it unmodified is fine in
+# an MIT project. Allowed per crate so that any new MPL dependency is still reviewed.
+# option-ext comes in through `dirs`.
+exceptions = [{ allow = ["MPL-2.0"], crate = "option-ext" }]
 
 [bans]
 multiple-versions = "warn"
