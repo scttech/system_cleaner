@@ -5,6 +5,7 @@
   import Modal from "./Modal.svelte";
   import RunProgress from "./RunProgress.svelte";
   import ReportView from "./ReportView.svelte";
+  import { GROUP_SORTS, listGroups, type GroupSort } from "./listing";
 
   const SIZES = [
     { label: "100 KB", v: 100 * 1024 },
@@ -17,6 +18,17 @@
   let busy = $derived(app.run !== null);
   let sav = $derived(dupeSavings());
   let result = $derived(dupes.result);
+  const GROUPS = 100;
+  let query = $state("");
+  let sort = $state<GroupSort>("space");
+  /** The groups to show, as their real indices. */
+  let listed = $derived(listGroups(result?.groups ?? [], query, sort));
+  let onScreen = $derived(listed.slice(0, GROUPS));
+  /** Ticked files in groups that are not on screen. They are still moved, so say so. */
+  let hidden = $derived.by(() => {
+    const visible = new Set(onScreen);
+    return [...dupePicked].filter((k) => !visible.has(Number(k.split(":")[0]))).length;
+  });
 
   async function add() {
     const picked = await pickFolders(true);
@@ -89,7 +101,18 @@
       <p class="small muted">Suggestions only tick boxes for you to review; nothing is removed until you confirm.</p>
     </section>
 
-    {#each result.groups.slice(0, 100) as g, gi (g.hash)}
+    <div class="row" role="search">
+      <input class="grow" type="search" bind:value={query} placeholder="Search file names and folders" aria-label="Search file names and folders" />
+      <label>Sort
+        <select bind:value={sort}>{#each Object.entries(GROUP_SORTS) as [v, label]}<option value={v}>{label}</option>{/each}</select>
+      </label>
+    </div>
+    {#if query.trim()}
+      <p class="small muted" aria-live="polite">{listed.length === 0 ? "Nothing matches your search." : `${listed.length.toLocaleString()} groups match.`}</p>
+    {/if}
+
+    {#each onScreen as gi (result.groups[gi].hash)}
+      {@const g = result.groups[gi]}
       <details class="cat">
         <summary>
           <span class="grow"><strong>{g.files.length} copies</strong> of a {humanBytes(g.bytes_each)} file</span>
@@ -110,10 +133,13 @@
         </div>
       </details>
     {/each}
-    {#if result.groups.length > 100}<p class="muted small">Showing the 100 largest groups of {result.groups.length.toLocaleString()}.</p>{/if}
+    {#if listed.length > GROUPS}<p class="muted small">Showing the first {GROUPS} of {listed.length.toLocaleString()} groups. Search to narrow them down.</p>{/if}
 
     <div class="sticky">
-      <span aria-live="polite">{sav.files} files selected, {humanBytes(sav.bytes)}</span>
+      <span aria-live="polite">
+        {sav.files} files selected, {humanBytes(sav.bytes)}
+        {#if hidden > 0}<span class="muted small">({hidden.toLocaleString()} not shown)</span>{/if}
+      </span>
       <button class="btn primary" disabled={sav.files === 0} onclick={() => (confirm = true)}>Move to Trash…</button>
     </div>
   {/if}
@@ -121,6 +147,7 @@
 
 <Modal open={confirm} title="Move the selected duplicates to the Trash?" onclose={() => (confirm = false)}>
   <p><strong>{sav.files} files</strong> ({humanBytes(sav.bytes)}) will be moved to the Trash / Recycle Bin. One copy of each stays where it is.</p>
+  {#if hidden > 0}<p class="warn small">This includes {hidden.toLocaleString()} ticked files that are not shown on screen right now.</p>{/if}
   <p class="small muted">Before moving each file Tidy checks again that the file you keep still exists and is identical, and that the file being removed has not changed.</p>
   {#snippet actions()}
     <button class="btn" onclick={() => (confirm = false)}>Cancel</button>

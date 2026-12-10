@@ -108,7 +108,7 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
 - [x] Advanced settings with Restore defaults
 - [ ] Next features, in order (small to large):
   - [x] Show in Explorer / Finder from Duplicates and Disk space
-  - [ ] Search and sort on Review and Duplicates
+  - [x] Search and sort on Review and Duplicates
   - [ ] File preview for duplicates
   - [ ] Cleanup summary: space freed over time, from the audit log
   - [ ] Old files finder (large files untouched for a year)

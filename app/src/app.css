@@ -94,7 +94,7 @@ th { color: var(--muted); font-weight: 600; font-size: .85rem; }
 .switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
 .switch[aria-checked="true"]::after { left: calc(100% - 1.5rem + 2px); }
 .switch:disabled { opacity: .45; cursor: not-allowed; }
-select, input[type="number"], input[type="text"] { font: inherit; padding: .35rem .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); }
+select, input[type="number"], input[type="text"], input[type="search"] { font: inherit; padding: .35rem .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); }
 fieldset { border: 1px solid var(--border); border-radius: 10px; margin: .8rem 0; padding: .6rem 1rem 1rem; }
 legend { padding: 0 .4rem; font-weight: 600; }
 .gate { max-width: 640px; margin: 4vh auto; padding: 0 1.2rem 2rem; }
