@@ -2,6 +2,7 @@
 //!
 //! Records contain paths and sizes, never file contents.
 
+use crate::datadir::{DataDir, DataDirError};
 use std::fs::{self, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -20,6 +21,8 @@ pub enum AuditError {
     Json(#[from] serde_json::Error),
     #[error("could not determine the application data directory")]
     NoDataDir,
+    #[error(transparent)]
+    DataDir(#[from] DataDirError),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,13 +106,14 @@ impl AuditLog {
         Ok(Self { path: path.into() })
     }
 
-    /// The log in the OS application-data directory.
+    /// The log in Tidy's data folder. Fails if a chosen data folder is missing, so
+    /// nothing is ever done that could not be recorded.
     pub fn open_default() -> Result<Self, AuditError> {
-        Self::open(Self::default_path().ok_or(AuditError::NoDataDir)?)
+        Self::open(DataDir::system()?.available()?.join("audit.jsonl"))
     }
 
     pub fn default_path() -> Option<PathBuf> {
-        dirs::data_dir().map(|d| d.join("Tidy").join("audit.jsonl"))
+        crate::datadir::current().map(|d| d.join("audit.jsonl"))
     }
 
     pub fn path(&self) -> &Path {

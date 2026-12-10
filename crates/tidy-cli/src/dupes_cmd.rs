@@ -98,6 +98,7 @@ pub fn cmd_dupes(a: &DupesArgs) -> Result<ExitCode> {
     options.ignore = a.ignore.clone();
     if a.no_default_skips {
         options.skip_dir_names.clear();
+        options.skip_dot_dirs = false;
     }
     options.skip_dir_names.extend(a.skip.iter().cloned());
 

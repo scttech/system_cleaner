@@ -26,7 +26,7 @@ The full rules are in [SAFETY.md](SAFETY.md).
 | Thumbnail and icon caches | Explorer's cache files | Safe | Permanent |
 | Crash dumps | `%LOCALAPPDATA%\CrashDumps` | Review | Trash |
 | Error reports | Windows Error Reporting folders in your profile | Review | Trash |
-| Recycle Bin contents | Recycle Bin on the system drive | Review | Permanent |
+| Recycle Bin contents | Recycle Bin on each local drive (not network or removable drives) | Review | Permanent |
 
 Windows Update downloads and the Delivery Optimization cache need administrator rights, so Tidy cannot clean them. They are only shown if you turn on Advanced categories.
 
@@ -64,6 +64,10 @@ All are **Review**, and only files older than a week are included.
 | Maven local repository | Trash | **May hold your own builds that exist nowhere else.** Check before emptying the Trash |
 | pnpm store | Trash | May free much less space than shown |
 
+## Which folders does the duplicate finder skip?
+
+Folders whose name starts with a dot (such as `.git` or `.vscode`), `node_modules`, app data and system folders. Programs keep identical copies there on purpose, and removing one can break them. If you want to search one of these, add it as its own folder.
+
 ## Will it make my computer faster?
 
 Mostly no. It frees disk space. That helps if your disk is nearly full, but removing caches can make things slightly slower until they are rebuilt. Switching off startup programs you don't need can make signing in quicker.
@@ -92,7 +96,9 @@ No. There is no telemetry and nothing is uploaded. Logs and crash reports stay o
 
 ## Where does Tidy keep its own files?
 
-Settings, the audit log, undo history and crash reports are in:
+Settings, the audit log, undo history and crash reports are in one folder. Installing Tidy on another drive does not move it, but you can: open **Settings** and choose **Move to another folder**. Pick a drive that is always connected, because Tidy will not clean anything while the folder is missing.
+
+The default is:
 
 - Windows: `%APPDATA%\Tidy`
 - macOS: `~/Library/Application Support/Tidy`

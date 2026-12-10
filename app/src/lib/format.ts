@@ -36,14 +36,10 @@ export function ageText(secs: number | null | undefined): string {
   return `${secs} s`;
 }
 
-export function outcomeKind(o: Outcome): string {
-  return typeof o === "string" ? o : Object.keys(o)[0];
-}
-
 export function outcomeReason(o: Outcome): string | null {
-  if (typeof o === "string") return null;
-  const v = Object.values(o)[0] as { reason?: string; message?: string };
-  return v.reason ?? v.message ?? null;
+  if ("reason" in o) return o.reason;
+  if ("message" in o) return o.message;
+  return null;
 }
 
 export function shortenPath(p: string, max = 70): string {

@@ -151,6 +151,26 @@ fn min_size_ignore_and_skip_dirs_apply() {
 }
 
 #[test]
+fn dot_folders_are_skipped_unless_chosen_or_asked_for() {
+    let f = fx();
+    put(&f.root.join(".expo/cache/app.apk"), b"same bytes");
+    put(&f.root.join(".expo/store/e6"), b"same bytes");
+    assert!(run(&opts(&f)).groups.is_empty());
+
+    let chosen = DupeOptions {
+        min_size: 1,
+        ..DupeOptions::new(vec![f.root.join(".expo")])
+    };
+    assert_eq!(run(&chosen).groups.len(), 1, "a chosen folder is searched");
+
+    let everything = DupeOptions {
+        skip_dot_dirs: false,
+        ..opts(&f)
+    };
+    assert_eq!(run(&everything).groups.len(), 1);
+}
+
+#[test]
 fn protected_trees_are_not_searched() {
     let f = fx();
     put(&f.root.join("a"), b"data data");

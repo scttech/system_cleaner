@@ -15,7 +15,7 @@ fn fake(tmp: &Path) -> Locations {
         temp: tmp.join("tmp"),
         program_data: Some(tmp.join("ProgramData")),
         system_root: Some(tmp.join("Windows")),
-        system_drive: Some(tmp.join("C")),
+        local_drives: vec![tmp.join("C"), tmp.join("D")],
         home,
     }
 }

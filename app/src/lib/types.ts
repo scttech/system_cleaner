@@ -38,13 +38,9 @@ export interface ScanResult {
 }
 
 export type Outcome =
-  | "Done"
-  | "WouldClean"
-  | "SkippedInUse"
-  | "Gone"
-  | { NoLongerEligible: { reason: string } }
-  | { RefusedBySafety: { reason: string } }
-  | { Error: { message: string } };
+  | { status: "done" | "would_clean" | "skipped_in_use" | "gone" }
+  | { status: "no_longer_eligible" | "refused_by_safety"; reason: string }
+  | { status: "error"; message: string };
 export interface ItemReport {
   target_id: string;
   path: RawPath;
@@ -133,6 +129,11 @@ export interface AppInfo {
   settings_file: string;
   change_journal: string;
 }
+export interface DataLocation {
+  dir: string;
+  is_default: boolean;
+  problem: string | null;
+}
 export interface CrashNotice {
   report: { time: string; version: string; os: string; message: string; location: string | null };
   file: string;
@@ -172,6 +173,28 @@ export interface Insights {
     broken: { shortcut: RawPath; target: string; location: string }[];
     note: string;
   } | null;
+}
+
+export interface UsageEntry {
+  id: number;
+  name: string;
+  kind: "folder" | "file" | "small_files";
+  bytes: number;
+  files: number;
+}
+export interface UsageView {
+  id: number;
+  path: string;
+  bytes: number;
+  files: number;
+  crumbs: UsageEntry[];
+  entries: UsageEntry[];
+  skipped: number;
+}
+export interface LargeFile {
+  path: string;
+  bytes: number;
+  folder_id: number;
 }
 
 export interface Progress {

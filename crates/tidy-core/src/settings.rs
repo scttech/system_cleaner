@@ -142,9 +142,8 @@ impl SettingsStore {
 
     pub fn open_default() -> Result<Self, SettingsError> {
         Ok(Self::open(
-            dirs::data_dir()
+            crate::datadir::current()
                 .ok_or(SettingsError::NoDataDir)?
-                .join("Tidy")
                 .join("settings.json"),
         ))
     }

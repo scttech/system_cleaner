@@ -3,6 +3,7 @@
 pub mod audit;
 pub mod clean;
 pub mod crash;
+pub mod datadir;
 pub mod dupes;
 pub mod insights;
 pub mod inuse;
@@ -18,6 +19,7 @@ pub mod targets;
 #[cfg(test)]
 mod testutil;
 pub mod undo;
+pub mod usage;
 
 /// Crate version, for display in the CLI and GUI.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

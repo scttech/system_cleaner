@@ -2,8 +2,10 @@
   import { app, init, applyTheme, dismissCrash } from "./lib/store.svelte";
   import type { View } from "./lib/store.svelte";
   import Disclaimer from "./lib/Disclaimer.svelte";
+  import DataMissing from "./lib/DataMissing.svelte";
   import Dashboard from "./lib/Dashboard.svelte";
   import Review from "./lib/Review.svelte";
+  import DiskSpace from "./lib/DiskSpace.svelte";
   import Duplicates from "./lib/Duplicates.svelte";
   import Startup from "./lib/Startup.svelte";
   import History from "./lib/History.svelte";
@@ -14,6 +16,7 @@
   const NAV: [View, string][] = [
     ["dashboard", "Dashboard"],
     ["review", "Review"],
+    ["disk", "Disk space"],
     ["duplicates", "Duplicates"],
     ["startup", "Startup"],
     ["history", "History"],
@@ -28,6 +31,8 @@
 
 {#if !app.ready}
   <p style="padding:2rem">Loading…</p>
+{:else if app.data?.problem}
+  <DataMissing />
 {:else if app.disclaimer && !app.disclaimer.accepted}
   <Disclaimer />
 {:else}
@@ -61,6 +66,7 @@
         {#if app.notice}<div class="notice" role="status">{app.notice}</div>{/if}
         {#if app.view === "dashboard"}<Dashboard />
         {:else if app.view === "review"}<Review />
+        {:else if app.view === "disk"}<DiskSpace />
         {:else if app.view === "duplicates"}<Duplicates />
         {:else if app.view === "startup"}<Startup />
         {:else if app.view === "history"}<History />

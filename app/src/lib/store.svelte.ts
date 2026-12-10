@@ -3,10 +3,10 @@ import { SvelteSet } from "svelte/reactivity";
 import { api, runOp } from "./api";
 import type * as T from "./types";
 
-export type View = "dashboard" | "review" | "duplicates" | "startup" | "history" | "settings" | "about";
+export type View = "dashboard" | "review" | "disk" | "duplicates" | "startup" | "history" | "settings" | "about";
 
 export interface RunState {
-  kind: "scan" | "clean" | "dupes-find" | "dupes-remove";
+  kind: "scan" | "clean" | "dupes-find" | "dupes-remove" | "usage";
   opId: string | null;
   phase: string;
   filesSeen: number;
@@ -27,6 +27,7 @@ export const app = $state({
   run: null as RunState | null,
   report: null as T.CleanReport | null,
   crash: null as T.CrashNotice | null,
+  data: null as T.DataLocation | null,
   error: "" as string,
   notice: "" as string,
 });
@@ -70,6 +71,7 @@ export function fail(e: unknown) {
 
 export async function init() {
   try {
+    app.data = await api.dataLocation();
     [app.disclaimer, app.info, app.settings] = await Promise.all([
       api.getDisclaimer(),
       api.appInfo(),
@@ -90,6 +92,20 @@ export async function acceptDisclaimer() {
   await api.acceptDisclaimer();
   if (app.disclaimer) app.disclaimer.accepted = true;
   app.settings = await api.getSettings();
+}
+
+/** Runs a change to where the records live, then reloads everything that came from there. */
+export async function changeDataLocation(change: () => Promise<void>) {
+  app.error = "";
+  app.notice = "";
+  try {
+    await change();
+    await init();
+    return true;
+  } catch (e) {
+    fail(e);
+    return false;
+  }
 }
 
 export async function dismissCrash() {
@@ -229,6 +245,42 @@ export async function removeDupes(dryRun: boolean): Promise<T.CleanReport | null
   if (!fin.ok) fail(fin.error ?? "Removing duplicates failed.");
   dupes.report = await api.getReport();
   return dupes.report;
+}
+
+// ---- disk space -------------------------------------------------------------------------
+
+export const usage = $state({
+  places: [] as string[],
+  view: null as T.UsageView | null,
+  largest: [] as T.LargeFile[],
+});
+
+export async function loadUsagePlaces() {
+  try {
+    usage.places = await api.usagePlaces();
+  } catch (e) {
+    fail(e);
+  }
+}
+
+export async function measureUsage(root: string) {
+  app.error = "";
+  app.notice = "";
+  usage.view = null;
+  usage.largest = [];
+  const fin = await track("usage", () => api.startUsage(root));
+  if (!fin.ok) return fail(fin.error ?? "Measuring failed.");
+  if (fin.cancelled) {
+    app.notice = "Measuring cancelled.";
+    return;
+  }
+  usage.view = await api.usageView(0);
+  usage.largest = await api.usageLargest();
+}
+
+export async function openUsageFolder(id: number) {
+  const view = await api.usageView(id);
+  if (view) usage.view = view;
 }
 
 export function applyTheme(theme: T.Theme | undefined) {

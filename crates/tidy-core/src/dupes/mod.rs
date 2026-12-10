@@ -69,6 +69,9 @@ pub struct DupeOptions {
     pub ignore: Vec<String>,
     /// Directory names to skip below a root (case-insensitive).
     pub skip_dir_names: Vec<String>,
+    /// Skip folders below a root whose name starts with a dot. Tools keep their own state
+    /// there (`.expo`, `.rustup`, `.vscode`, ...), often with deliberate copies.
+    pub skip_dot_dirs: bool,
 }
 
 impl DupeOptions {
@@ -78,6 +81,7 @@ impl DupeOptions {
             min_size: 1024 * 1024,
             ignore: Vec::new(),
             skip_dir_names: DEFAULT_SKIP_DIRS.iter().map(|s| s.to_string()).collect(),
+            skip_dot_dirs: true,
         }
     }
 }
@@ -186,6 +190,7 @@ pub fn find(
 
     let walker = walk::Walker {
         min_size: options.min_size.max(1),
+        skip_dot_dirs: options.skip_dot_dirs,
         skip_dirs: options
             .skip_dir_names
             .iter()

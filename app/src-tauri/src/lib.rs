@@ -15,6 +15,7 @@ use tauri::{AppHandle, State};
 use tidy_core::audit::AuditLog;
 use tidy_core::clean::{ExecOptions, Executor, OsDisposer};
 use tidy_core::crash::{self, CrashReport, CrashStore};
+use tidy_core::datadir::DataDir;
 use tidy_core::dupes::{self, DupeExecutor, DupeOptions, DupeResult};
 use tidy_core::insights;
 use tidy_core::journal::Change;
@@ -25,6 +26,7 @@ use tidy_core::settings::{self, Settings};
 use tidy_core::startup::{self, StartupEntry};
 use tidy_core::targets::{self, Locations};
 use tidy_core::undo::{self, UndoFailure, UndoSummary};
+use tidy_core::usage;
 
 use state::Shared;
 
@@ -55,8 +57,8 @@ fn app_info(s: State<'_, Shared>) -> AppInfo {
         audit_log: AuditLog::default_path()
             .map(|p| p.display().to_string())
             .unwrap_or_default(),
-        settings_file: s.settings.path().display().to_string(),
-        change_journal: s.journal.dir().display().to_string(),
+        settings_file: s.settings().path().display().to_string(),
+        change_journal: s.journal().dir().display().to_string(),
     }
 }
 
@@ -76,15 +78,15 @@ fn get_disclaimer(s: State<'_, Shared>) -> DisclaimerInfo {
         title: settings::DISCLAIMER_TITLE,
         paragraphs: settings::DISCLAIMER_PARAGRAPHS,
         checkbox: settings::DISCLAIMER_CHECKBOX,
-        accepted: s.settings.load().disclaimer_accepted(),
+        accepted: s.settings().load().disclaimer_accepted(),
     }
 }
 
 #[tauri::command]
 fn accept_disclaimer(s: State<'_, Shared>) -> Res<()> {
-    let mut cur = s.settings.load();
+    let mut cur = s.settings().load();
     cur.accept_disclaimer();
-    s.settings.save(&cur).map_err(err)
+    s.settings().save(&cur).map_err(err)
 }
 
 /// The crash report from an earlier run, if the person has not dismissed it yet.
@@ -115,15 +117,15 @@ fn dismiss_crash() -> Res<()> {
 
 #[tauri::command]
 fn get_settings(s: State<'_, Shared>) -> Settings {
-    s.settings.load()
+    s.settings().load()
 }
 
 #[tauri::command]
 fn save_settings(s: State<'_, Shared>, settings: Settings) -> Res<()> {
     // The disclaimer record is only ever written by `accept_disclaimer`.
     let mut next = settings;
-    next.disclaimer = s.settings.load().disclaimer;
-    s.settings.save(&next).map_err(err)
+    next.disclaimer = s.settings().load().disclaimer;
+    s.settings().save(&next).map_err(err)
 }
 
 #[derive(Serialize)]
@@ -132,6 +134,65 @@ struct TargetInfo {
     label: String,
     risk: tidy_core::plan::Risk,
     default_age_secs: Option<u64>,
+}
+
+#[derive(Serialize)]
+struct DataLocation {
+    dir: String,
+    is_default: bool,
+    /// Why the chosen folder cannot be used right now, if it cannot.
+    problem: Option<String>,
+}
+
+#[tauri::command]
+fn data_location() -> Res<DataLocation> {
+    let data = DataDir::system().map_err(err)?;
+    let dir = data
+        .configured()
+        .unwrap_or_else(|_| data.default_dir().to_path_buf());
+    Ok(DataLocation {
+        is_default: dir == data.default_dir(),
+        dir: dir.display().to_string(),
+        problem: data.available().err().map(err),
+    })
+}
+
+fn idle(s: &Shared) -> Res<()> {
+    if s.busy() {
+        return Err("Wait for the current operation to finish first.".into());
+    }
+    Ok(())
+}
+
+/// Moves Tidy's records into `folder`, or back to the default folder if there is none.
+#[tauri::command]
+fn move_data(s: State<'_, Shared>, folder: Option<String>) -> Res<()> {
+    idle(&s)?;
+    let data = DataDir::system().map_err(err)?;
+    match folder {
+        Some(folder) => {
+            let loc = Locations::detect().ok_or("could not locate your user folders")?;
+            let cleaned: Vec<PathBuf> = targets::builtin(&loc)
+                .into_iter()
+                .flat_map(|t| t.roots)
+                .collect();
+            data.move_into(
+                &PathBuf::from(folder),
+                &Policy::for_selected_roots(),
+                &cleaned,
+            )
+            .map(|_| ())
+            .map_err(err)
+        }
+        None => data.move_to_default().map_err(err),
+    }
+}
+
+/// For when the chosen folder is gone: use the default one again without copying.
+#[tauri::command]
+fn use_default_data(s: State<'_, Shared>) -> Res<()> {
+    idle(&s)?;
+    DataDir::system().map_err(err)?.use_default().map_err(err)
 }
 
 #[tauri::command]
@@ -158,7 +219,7 @@ fn cancel(s: State<'_, Shared>, op_id: String) {
 #[tauri::command]
 fn start_scan(app: AppHandle, s: State<'_, Shared>) -> Res<String> {
     let loc = Locations::detect().ok_or("could not locate your user folders")?;
-    let cfg = s.settings.load();
+    let cfg = s.settings().load();
     let shared = s.inner().clone();
     Ok(ops::spawn(&app, s.inner(), move |sink, cancel| {
         let targets = targets::builtin(&loc);
@@ -189,7 +250,7 @@ struct CategorySelection {
 /// A plan from indices into the stored scan. Anything out of range, repeated, or excluded
 /// in Settings is dropped.
 fn build_plan(s: &Shared, selection: &[CategorySelection]) -> Res<CleanPlan> {
-    let cfg = s.settings.load();
+    let cfg = s.settings().load();
     let guard = s.scan.lock().unwrap();
     let scan = guard
         .as_ref()
@@ -275,7 +336,7 @@ fn start_clean(
 ) -> Res<String> {
     let plan = build_plan(&s, &selection)?;
     let loc = Locations::detect().ok_or("could not locate your user folders")?;
-    let cfg = s.settings.load();
+    let cfg = s.settings().load();
     let audit = AuditLog::open_default().map_err(err)?;
     let shared = s.inner().clone();
     Ok(ops::spawn(&app, s.inner(), move |sink, cancel| {
@@ -381,7 +442,7 @@ fn start_remove_dupes(
     selection: Vec<GroupSelection>,
     dry_run: bool,
 ) -> Res<String> {
-    let cfg = s.settings.load();
+    let cfg = s.settings().load();
     let plan = {
         let guard = s.dupes.lock().unwrap();
         let (result, roots) = guard
@@ -429,6 +490,52 @@ fn start_remove_dupes(
     }))
 }
 
+// ---- Disk space (read-only) ----------------------------------------------------------
+
+/// Quick choices for what to measure: the local drives (or `/`) and the home folder.
+#[tauri::command]
+fn usage_places() -> Res<Vec<String>> {
+    let loc = Locations::detect().ok_or("could not locate your user folders")?;
+    let mut places = loc.local_drives;
+    if places.is_empty() {
+        places.push(PathBuf::from("/"));
+    }
+    places.push(loc.home);
+    Ok(places.iter().map(|p| p.display().to_string()).collect())
+}
+
+#[tauri::command]
+fn start_usage(app: AppHandle, s: State<'_, Shared>, root: String) -> String {
+    let shared = s.inner().clone();
+    // Free the previous result before building another one.
+    *shared.usage.lock().unwrap() = None;
+    ops::spawn(&app, s.inner(), move |sink, cancel| {
+        match usage::analyze(&PathBuf::from(root), sink, cancel) {
+            Ok(u) => {
+                *shared.usage.lock().unwrap() = Some(u);
+                Ok(())
+            }
+            Err(usage::UsageError::Cancelled) => Ok(()),
+            Err(e) => Err(err(e)),
+        }
+    })
+}
+
+#[tauri::command]
+fn usage_view(s: State<'_, Shared>, id: usize) -> Option<usage::View> {
+    s.usage.lock().unwrap().as_ref()?.view(id)
+}
+
+#[tauri::command]
+fn usage_largest(s: State<'_, Shared>) -> Vec<usage::LargeFile> {
+    s.usage
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|u| u.largest_files(usage::FILES_PER_FOLDER))
+        .unwrap_or_default()
+}
+
 // ---- Startup, history, insights ------------------------------------------------------
 
 #[tauri::command]
@@ -443,12 +550,12 @@ fn list_startup() -> Res<Vec<StartupEntry>> {
 fn set_startup(s: State<'_, Shared>, id: String, enabled: bool) -> Res<()> {
     let backend = startup::backend().ok_or("startup entries are not supported on this system")?;
     let audit = AuditLog::open_default().map_err(err)?;
-    startup::apply(backend.as_ref(), &audit, &s.journal, &id, enabled).map_err(err)
+    startup::apply(backend.as_ref(), &audit, &s.journal(), &id, enabled).map_err(err)
 }
 
 #[tauri::command]
 fn history(s: State<'_, Shared>) -> Res<Vec<Change>> {
-    s.journal.list().map_err(err)
+    s.journal().list().map_err(err)
 }
 
 #[derive(Serialize)]
@@ -461,9 +568,9 @@ struct UndoReply {
 
 #[tauri::command]
 fn undo_change(s: State<'_, Shared>, id: String, dry_run: bool) -> Res<UndoReply> {
-    let change = s.journal.get(&id).map_err(err)?;
+    let change = s.journal().get(&id).map_err(err)?;
     let audit = AuditLog::open_default().map_err(err)?;
-    match undo::undo_change(&s.journal, &audit, &change, dry_run) {
+    match undo::undo_change(&s.journal(), &audit, &change, dry_run) {
         Ok(summary) => Ok(UndoReply {
             ok: true,
             message: String::new(),
@@ -515,6 +622,9 @@ pub fn run() {
             get_settings,
             save_settings,
             list_targets,
+            data_location,
+            move_data,
+            use_default_data,
             cancel,
             start_scan,
             get_scan,
@@ -525,6 +635,10 @@ pub fn run() {
             get_dupes,
             suggest_dupes,
             start_remove_dupes,
+            usage_places,
+            start_usage,
+            usage_view,
+            usage_largest,
             list_startup,
             set_startup,
             history,

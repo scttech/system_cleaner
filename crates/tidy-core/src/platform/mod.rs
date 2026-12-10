@@ -35,6 +35,9 @@ pub(crate) use os::home_protected_subdirs;
 pub(crate) use os::is_link;
 /// True if the error means another process has the file open or locked.
 pub(crate) use os::is_lock_error;
+/// Roots of the fixed drives (`C:\`, `D:\`, ...). Only Windows has drive letters.
+#[cfg(target_os = "windows")]
+pub(crate) use os::local_drives;
 /// Makes separators uniform for paths assembled from "a/b" strings (a no-op off Windows).
 pub(crate) use os::normalize_separators;
 /// Lossless conversion of an OS string to code units (UTF-16 units on Windows, bytes on Unix).
@@ -46,6 +49,10 @@ pub(crate) use os::remove_file;
 pub(crate) use os::system_protected_exact;
 /// System directories that are never touched, including everything beneath them.
 pub(crate) use os::system_protected_trees;
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn local_drives() -> Vec<std::path::PathBuf> {
+    Vec::new()
+}
 /// The built-in cleanup targets for this OS.
 pub(crate) use os::targets as builtin_targets;
 /// Inverse of [`os_str_to_units`]; `None` if a unit is out of range for this OS.

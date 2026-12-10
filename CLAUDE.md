@@ -30,6 +30,7 @@ cargo fmt --all
 cargo run -p tidy-cli -- scan --json
 cargo run -p tidy-cli -- targets
 cargo run -p tidy-cli -- insights
+cargo run -p tidy-cli -- usage <PATH>   # read-only
 cargo run -p tidy-cli -- startup list   # disable/enable <id> change real startup entries: do not run against this machine while developing
 cargo run -p tidy-cli -- dupes <PATH>... [--keep oldest --save-plan dupes.json]   # then: dupes-clean --plan dupes.json (dry run; --yes to act)
 # Real-clean verification in a disposable Linux container (never on the host):

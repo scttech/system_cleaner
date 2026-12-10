@@ -147,6 +147,44 @@ impl OwnerCheck {
     }
 }
 
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetLogicalDrives() -> u32;
+    fn GetDriveTypeW(root_path_name: *const u16) -> u32;
+}
+
+const DRIVE_FIXED: u32 = 3;
+
+/// Roots of the fixed drives. Network, removable and optical drives are left out.
+pub(crate) fn local_drives() -> Vec<PathBuf> {
+    // SAFETY: takes no arguments and returns a bit mask of drive letters.
+    let mask = unsafe { GetLogicalDrives() };
+    (0..26u8)
+        .filter(|i| mask & (1 << i) != 0)
+        .map(|i| format!("{}:\\", char::from(b'A' + i)))
+        .filter(|root| {
+            let wide: Vec<u16> = root.encode_utf16().chain([0]).collect();
+            // SAFETY: `wide` is a NUL-terminated UTF-16 string that outlives the call.
+            unsafe { GetDriveTypeW(wide.as_ptr()) == DRIVE_FIXED }
+        })
+        .map(PathBuf::from)
+        .collect()
+}
+
+/// This user's folder (and any others visible) inside each drive's Recycle Bin.
+fn recycle_bin_roots(drives: &[PathBuf]) -> Vec<PathBuf> {
+    // Each user's bin is a subfolder named after their SID; ones we cannot open are simply
+    // skipped by the scanner.
+    drives
+        .iter()
+        .filter_map(|d| std::fs::read_dir(d.join("$Recycle.Bin")).ok())
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.path())
+        .collect()
+}
+
 pub(crate) fn targets(loc: &Locations) -> Vec<Target> {
     let local = &loc.local_data;
     let mut t = vec![Target::new(
@@ -226,26 +264,16 @@ pub(crate) fn targets(loc: &Locations) -> Vec<Target> {
         ]),
     );
 
-    if let Some(drive) = &loc.system_drive {
-        // Each user's bin is a subfolder named after their SID; ones we cannot open are
-        // simply skipped by the scanner.
-        let bin = drive.join("$Recycle.Bin");
-        let roots: Vec<PathBuf> = std::fs::read_dir(&bin)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-            .map(|e| e.path())
-            .collect();
+    if !loc.local_drives.is_empty() {
         t.push(
             Target::new(
                 "win.recycle-bin",
                 "Recycle Bin",
-                "Items you already deleted. Emptying the bin frees the space permanently.",
+                "Items you already deleted, on all local drives. Emptying the bin frees the space permanently.",
                 Risk::Review,
                 DeleteMode::PermanentCache,
             )
-            .with_roots(roots),
+            .with_roots(recycle_bin_roots(&loc.local_drives)),
         );
     }
 
@@ -290,4 +318,40 @@ pub(crate) fn targets(loc: &Locations) -> Vec<Target> {
         pnpm: vec![local.join("pnpm/store")],
     }));
     t
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recycle_bins_are_collected_from_every_drive() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (c, d, empty) = (
+            tmp.path().join("c"),
+            tmp.path().join("d"),
+            tmp.path().join("e"),
+        );
+        for drive in [&c, &d] {
+            std::fs::create_dir_all(drive.join("$Recycle.Bin/S-1-5-21")).unwrap();
+        }
+        std::fs::write(c.join("$Recycle.Bin/stray.txt"), b"x").unwrap();
+        std::fs::create_dir_all(&empty).unwrap();
+
+        let mut roots = recycle_bin_roots(&[c.clone(), d.clone(), empty]);
+        roots.sort();
+        assert_eq!(
+            roots,
+            [c, d].map(|p| p.join("$Recycle.Bin").join("S-1-5-21"))
+        );
+    }
+
+    #[test]
+    fn the_system_drive_is_a_local_drive() {
+        let system = env_or("SystemDrive", "C:");
+        let expected = format!("{}\\", system.display()).to_uppercase();
+        assert!(local_drives()
+            .iter()
+            .any(|d| d.display().to_string() == expected));
+    }
 }

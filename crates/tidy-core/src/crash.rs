@@ -47,9 +47,9 @@ impl CrashStore {
         Self { path: path.into() }
     }
 
-    /// `crash.json` in the OS application-data directory.
+    /// `crash.json` in Tidy's data folder.
     pub fn open_default() -> Option<Self> {
-        dirs::data_dir().map(|d| Self::open(d.join("Tidy").join("crash.json")))
+        crate::datadir::current().map(|d| Self::open(d.join("crash.json")))
     }
 
     pub fn path(&self) -> &Path {

@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { app, updateSettings, applyTheme } from "./store.svelte";
-  import { pickFolders } from "./api";
+  import { app, updateSettings, applyTheme, changeDataLocation } from "./store.svelte";
+  import { api, pickFolders } from "./api";
+  import Modal from "./Modal.svelte";
   import { ageText, pathText } from "./format";
   import type { Theme } from "./types";
 
@@ -12,6 +13,21 @@
     { label: "1 week", secs: 7 * 86400 },
   ];
   let s = $derived(app.settings);
+  /** The move waiting for confirmation: a folder, or null for the default one. */
+  let move = $state<{ folder: string | null } | null>(null);
+
+  async function chooseDataFolder() {
+    const [folder] = await pickFolders(false);
+    if (folder) move = { folder };
+  }
+  async function confirmMove() {
+    if (!move) return;
+    const { folder } = move;
+    move = null;
+    if (await changeDataLocation(() => api.moveData(folder))) {
+      app.notice = `Tidy now keeps its records in ${app.data?.dir}`;
+    }
+  }
 
   function setTheme(t: Theme) {
     applyTheme(t);
@@ -96,5 +112,25 @@
     <p class="small">Audit log of every action: <span class="mono">{app.info?.audit_log}</span></p>
     <p class="small">Undo journal: <span class="mono">{app.info?.change_journal}</span></p>
     <p class="small">Settings: <span class="mono">{app.info?.settings_file}</span></p>
+    <div class="row">
+      <button class="btn" onclick={chooseDataFolder} disabled={app.run !== null}>Move to another folder…</button>
+      {#if app.data && !app.data.is_default}
+        <button class="btn" onclick={() => (move = { folder: null })} disabled={app.run !== null}>Move back to the default</button>
+      {/if}
+    </div>
   </fieldset>
 {/if}
+
+<Modal open={move !== null} title="Move Tidy's records?" onclose={() => (move = null)}>
+  {#if move?.folder}
+    <p>Tidy will create a <strong>Tidy Data</strong> folder in <span class="mono">{move.folder}</span> and use it from now on.</p>
+    <p class="small muted">Choose a drive that is always connected. Without it, Tidy will not clean anything.</p>
+  {:else}
+    <p>Tidy will use its default folder again.</p>
+  {/if}
+  <p class="small muted">Your records are copied. The old copies stay where they are.</p>
+  {#snippet actions()}
+    <button class="btn" onclick={() => (move = null)}>Cancel</button>
+    <button class="btn primary" onclick={confirmMove}>Move</button>
+  {/snippet}
+</Modal>

@@ -47,6 +47,8 @@
 <h1>Duplicate files</h1>
 <p class="muted">Finds files with identical contents. Tidy never chooses for you: you pick which copies to remove, at least one copy of every file always stays, and removed copies go to the Trash.</p>
 
+<p class="muted small">App data, <span class="mono">node_modules</span> and folders starting with a dot are skipped, because programs keep copies there on purpose. To search one anyway, add it as its own folder.</p>
+
 <fieldset disabled={busy}>
   <legend>Where to look</legend>
   {#if dupes.roots.length === 0}<p class="muted">No folders chosen yet.</p>{/if}

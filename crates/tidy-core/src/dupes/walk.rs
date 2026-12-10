@@ -23,6 +23,8 @@ pub(super) struct Walker<'a> {
     pub min_size: u64,
     /// Lowercased directory names that are never entered (below a root).
     pub skip_dirs: HashSet<String>,
+    /// Also skip every folder whose name starts with a dot.
+    pub skip_dot_dirs: bool,
     pub ignore: Option<GlobSet>,
     pub policy: &'a Policy,
     pub cancel: &'a CancelToken,
@@ -86,7 +88,9 @@ impl Walker<'_> {
     }
 
     fn should_enter(&self, name: &str, path: &Path) -> bool {
-        if self.skip_dirs.contains(&name.to_lowercase()) {
+        if (self.skip_dot_dirs && name.starts_with('.'))
+            || self.skip_dirs.contains(&name.to_lowercase())
+        {
             return false;
         }
         // A protected location (system folders, credentials) is never searched.

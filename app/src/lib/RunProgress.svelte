@@ -7,6 +7,7 @@
     clean: "Cleaning",
     "dupes-find": "Looking for duplicate files",
     "dupes-remove": "Moving duplicates to the Trash",
+    usage: "Measuring disk space",
   };
   const phases: Record<string, string> = {
     "dupes:size": "Reading folders",
@@ -23,6 +24,8 @@
     <p>
       {#if run.kind === "clean" || run.kind === "dupes-remove"}
         {run.filesSeen} items processed, {humanBytes(run.bytes)} freed so far.
+      {:else if run.kind === "usage"}
+        {run.filesSeen.toLocaleString()} files measured, {humanBytes(run.bytes)} so far.
       {:else if run.kind === "scan"}
         {run.filesSeen.toLocaleString()} files checked, {humanBytes(run.bytes)} found{run.phase ? ` (${run.phase})` : ""}.
       {:else}

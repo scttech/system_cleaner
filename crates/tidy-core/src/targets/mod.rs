@@ -33,7 +33,8 @@ pub struct Locations {
     pub temp: PathBuf,
     pub program_data: Option<PathBuf>,
     pub system_root: Option<PathBuf>,
-    pub system_drive: Option<PathBuf>,
+    /// Roots of the fixed local drives. Network and removable drives are left out.
+    pub local_drives: Vec<PathBuf>,
 }
 
 impl Locations {
@@ -49,9 +50,7 @@ impl Locations {
             temp: std::env::temp_dir(),
             program_data: env_path("ProgramData").filter(|_| on_windows),
             system_root: env_path("SystemRoot").filter(|_| on_windows),
-            system_drive: env_path("SystemDrive")
-                .map(|d| PathBuf::from(format!("{}\\", d.display())))
-                .filter(|_| on_windows),
+            local_drives: crate::platform::local_drives(),
             home,
         })
     }

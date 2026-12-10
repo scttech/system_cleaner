@@ -20,11 +20,12 @@ Commercial "PC optimizer" suites inflate their findings ("37,742 issues!") to up
 ## Features
 
 1. **Junk cleanup:** temp files, caches, trash, logs, crash dumps, update leftovers.
-2. **Duplicate finder:** size, then partial hash, then full BLAKE3 hash. The user picks what to remove, and at least one copy is always kept.
-3. **Startup manager:** list and *disable* (never delete) startup entries on each OS.
-4. **Undo and history:** startup changes and registry cleanups are recorded and can be reversed, but only if nothing has changed them since.
-5. **Read-only insights:** memory use, stale registry entries and broken shortcuts, reported honestly rather than "fixed".
-6. **Opt-in registry cleanup (Windows):** a narrow set of the current user's stale entries, backed up first and undoable. CLI only for now.
+2. **Disk space view:** a treemap of what is using your disk, and your largest files. Read-only.
+3. **Duplicate finder:** size, then partial hash, then full BLAKE3 hash. The user picks what to remove, and at least one copy is always kept.
+4. **Startup manager:** list and *disable* (never delete) startup entries on each OS.
+5. **Undo and history:** startup changes and registry cleanups are recorded and can be reversed, but only if nothing has changed them since.
+6. **Read-only insights:** memory use, stale registry entries and broken shortcuts, reported honestly rather than "fixed".
+7. **Opt-in registry cleanup (Windows):** a narrow set of the current user's stale entries, backed up first and undoable. CLI only for now.
 
 ## Try it
 

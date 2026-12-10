@@ -2,6 +2,7 @@ mod age;
 mod changes_cmd;
 mod dupes_cmd;
 mod render;
+mod usage_cmd;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -90,7 +91,7 @@ enum Command {
         /// Also skip folders with this name. Repeatable.
         #[arg(long, value_name = "NAME")]
         skip: Vec<String>,
-        /// Search folders that are skipped by default (.git, node_modules, AppData, ...).
+        /// Search folders that are skipped by default (dot folders, node_modules, AppData, ...).
         #[arg(long)]
         no_default_skips: bool,
         /// Print the full result as JSON.
@@ -142,6 +143,18 @@ enum Command {
     /// Read-only facts about memory use and stale registry entries. Changes nothing.
     Insights {
         /// Print the full result as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show what is taking up space in a drive or folder. Read-only.
+    Usage {
+        /// The drive or folder to measure.
+        #[arg(value_name = "PATH")]
+        path: PathBuf,
+        /// How many items to list.
+        #[arg(long, default_value_t = 15, value_name = "N")]
+        top: usize,
+        /// Print the result as JSON.
         #[arg(long)]
         json: bool,
     },
@@ -325,6 +338,7 @@ fn main() -> Result<ExitCode> {
             changes_cmd::cmd_registry_clean(yes, DISCLAIMER)
         }
         Command::History { json } => changes_cmd::cmd_history(json),
+        Command::Usage { path, top, json } => usage_cmd::cmd_usage(&path, top, json),
         Command::Undo { id, yes } => changes_cmd::cmd_undo(&id, yes),
         Command::Insights { json } => {
             let memory = tidy_core::insights::memory::report();

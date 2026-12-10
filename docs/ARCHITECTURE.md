@@ -79,7 +79,7 @@ The only code that removes anything. Per planned item, in order: known target th
 Each `Target` may carry an `Impact` (`RebuildCost` none/low/moderate/high plus a note). Default notes for built-in targets live in `targets/impact.rs`; developer caches carry their own. Anything with a Moderate or higher rebuild cost must not be `Safe` (enforced by a test), so it is never pre-selected.
 
 ### dupes
-`dupes::find` is read-only. Pipeline: walk the roots (links never followed; protected folders and a default list of cache/system/VCS folder names are skipped below a root), group by size, collapse hard links (`same_file::Handle`; they share storage so are not duplicates), hash the first and last 4 KiB with BLAKE3 and regroup, then full BLAKE3 on the survivors. Only equal full hashes are reported, so a group is always byte-identical. Parallel (rayon), cancellable, progress phases `dupes:size|partial|full`. Uses `Policy::for_selected_roots()`: the system and credential protections apply, but the user's own folders are searchable because the user chose them.
+`dupes::find` is read-only. Pipeline: walk the roots (links never followed; protected folders, every folder starting with a dot, and a default list of cache/system folder names are skipped below a root; a skipped folder is still searched if chosen as a root), group by size, collapse hard links (`same_file::Handle`; they share storage so are not duplicates), hash the first and last 4 KiB with BLAKE3 and regroup, then full BLAKE3 on the survivors. Only equal full hashes are reported, so a group is always byte-identical. Parallel (rayon), cancellable, progress phases `dupes:size|partial|full`. Uses `Policy::for_selected_roots()`: the system and credential protections apply, but the user's own folders are searchable because the user chose them.
 
 Resolution (`dupes::resolve`) never picks files by itself: `plan_from_selection` takes an explicit list, `plan_from_suggestion` applies a `KeepStrategy` only when called. `DupePlan::validate` enforces at least one kept and one removed copy per group, no overlaps or repeats. `DupeExecutor` (dry run by default, Trash only, audited like `clean`) trusts nothing in the plan: a kept copy must still exist with the same size and full hash, otherwise every removal in the group is blocked; each removal must authorize inside the searched roots, still match size and hash, not be a hard link to a kept copy, and not be in use.
 
@@ -121,6 +121,12 @@ Frontend (`app/src`, Svelte 5 + TypeScript): `lib/api.ts` is the only file that 
 - `thiserror` for library errors; `anyhow` only in binaries.
 - `tracing` for logs; file appender in the app-data dir. Do not log file contents.
 - Crashes (`crash.rs`): the app installs a panic hook that writes `crash.json` to the app-data dir, and the next launch shows it. Dismissing renames it to `crash-previous.json`. A panic in a background operation is caught so the UI still gets its `finished` event.
+
+## Data folder
+`datadir.rs` decides where settings, the audit log, the undo journal, registry backups and crash reports live: `<app data>/Tidy` unless moved, in which case `location.json` there points elsewhere. Moving copies (never deletes), renames anything already at the destination aside, repoints registry backup paths, and writes the pointer last. Protected locations and folders Tidy cleans are refused. If the chosen folder is missing, `AuditLog::open_default` fails, so no action can run, and the app offers to go back to the default.
+
+## Disk usage
+`usage.rs` walks a root in parallel, never following links or crossing mount points, and keeps every folder but only the 50 largest files in each (the rest are summed). The app holds the tree and the UI asks for one folder at a time by node id. It is strictly read-only; the treemap layout is the only logic in the frontend (`treemap.ts`).
 
 ## Packaging
 `.github/workflows/installers.yml` builds a per-user NSIS installer (Windows), a universal DMG (macOS) and deb/AppImage (Linux, on Ubuntu 22.04). It runs by hand (artifacts only) or on a `v*` tag, which also creates a draft pre-release with checksums and the matching CHANGELOG section as notes; the tag must match the app version. A person publishes the draft. Nothing is code-signed yet. Test them with [QA.md](QA.md).

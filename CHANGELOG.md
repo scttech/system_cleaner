@@ -22,9 +22,11 @@ You can check a download against `SHA256SUMS.txt`.
 
 - Cleanup of temporary files, browser caches, trash, logs and crash reports. Nothing changes until you review and confirm.
 - Developer caches (npm, Yarn, pnpm, pip, Cargo, Gradle, Maven, Go, NuGet, JetBrains, Playwright, Puppeteer), each showing what it costs to rebuild. None are selected for you.
+- Disk space view: a treemap of what is taking up room, and the largest files. Read-only.
 - Duplicate file finder that always keeps at least one copy and moves the rest to the Trash.
 - Startup manager that switches programs off and on without deleting anything.
 - History with undo for startup and registry changes, and an audit log of every action.
+- Option to keep Tidy's records on another drive.
 - Read-only reports on memory use, stale registry entries and broken shortcuts.
 - Desktop app with light and dark themes, and a command-line tool (built from source).
 - Opt-in cleanup of stale registry entries on Windows, command line only, backed up and undoable.

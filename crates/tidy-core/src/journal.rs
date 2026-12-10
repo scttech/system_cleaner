@@ -72,9 +72,8 @@ impl Journal {
 
     pub fn open_default() -> Result<Self, JournalError> {
         Ok(Self::open(
-            dirs::data_dir()
+            crate::datadir::current()
                 .ok_or(JournalError::NoDataDir)?
-                .join("Tidy")
                 .join("changes"),
         ))
     }
@@ -155,8 +154,27 @@ impl Journal {
     pub fn mark_undone(&self, id: &str) -> Result<(), JournalError> {
         let mut c = self.get(id)?;
         c.undone_at = Some(now());
+        self.replace(&c)
+    }
+
+    /// Points backups that were under `from` at the same place under `to`, after the data
+    /// folder has been copied.
+    pub(crate) fn rebase_backups(&self, from: &Path, to: &Path) -> Result<(), JournalError> {
+        for mut c in self.list()? {
+            if let ChangeKind::Registry { backup, .. } = &mut c.kind {
+                if let Ok(rest) = backup.0.strip_prefix(from) {
+                    backup.0 = to.join(rest);
+                    self.replace(&c)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn replace(&self, c: &Change) -> Result<(), JournalError> {
+        let id = &c.id;
         let tmp = self.dir.join(format!("{id}.json.tmp"));
-        fs::write(&tmp, serde_json::to_string_pretty(&c)?)?;
+        fs::write(&tmp, serde_json::to_string_pretty(c)?)?;
         fs::rename(tmp, self.path_of(id))?;
         Ok(())
     }

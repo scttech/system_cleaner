@@ -104,7 +104,8 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
 ## Phase 8: Release and beyond
 - [~] v0.1 public beta, GitHub Releases, CHANGELOG (version 0.1.0, [CHANGELOG](../CHANGELOG.md), draft-release workflow and reporting templates done; not yet tagged or published. Run [QA.md](QA.md) first)
 - [~] Docs site / FAQ ("Is it safe?", "What does it delete?") ([FAQ.md](FAQ.md) written; no separate site)
-- [ ] Ideas backlog: scheduled cleanups, large-file explorer / disk usage treemap, privacy cleaner (opt-in, cookies/history), elevated helper for system caches (separate, carefully audited), localization
+- [x] Disk space visualizer (`tidy usage`, and the Disk space screen: treemap, folder list, largest files; read-only)
+- [ ] Ideas backlog: scheduled cleanups, privacy cleaner (opt-in, cookies/history), elevated helper for system caches (separate, carefully audited), localization
 
 ---
 

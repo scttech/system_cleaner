@@ -432,6 +432,32 @@ mod tests {
     }
 
     #[test]
+    fn outcomes_serialize_the_way_the_app_reads_them() {
+        // `app/src/lib/types.ts` mirrors this shape by hand: change both together.
+        let json = |o: Outcome| serde_json::to_string(&o).unwrap();
+        let reason = || "r".to_string();
+        assert_eq!(json(Outcome::Done), r#"{"status":"done"}"#);
+        assert_eq!(json(Outcome::WouldClean), r#"{"status":"would_clean"}"#);
+        assert_eq!(
+            json(Outcome::SkippedInUse),
+            r#"{"status":"skipped_in_use"}"#
+        );
+        assert_eq!(json(Outcome::Gone), r#"{"status":"gone"}"#);
+        assert_eq!(
+            json(Outcome::NoLongerEligible { reason: reason() }),
+            r#"{"status":"no_longer_eligible","reason":"r"}"#
+        );
+        assert_eq!(
+            json(Outcome::RefusedBySafety { reason: reason() }),
+            r#"{"status":"refused_by_safety","reason":"r"}"#
+        );
+        assert_eq!(
+            json(Outcome::Error { message: reason() }),
+            r#"{"status":"error","message":"r"}"#
+        );
+    }
+
+    #[test]
     fn non_unicode_paths_round_trip_exactly() {
         let odd = PathBuf::from("/base").join(crate::testutil::non_unicode_name());
         assert!(odd.to_str().is_none());
