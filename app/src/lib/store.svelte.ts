@@ -3,10 +3,10 @@ import { SvelteSet } from "svelte/reactivity";
 import { api, runOp } from "./api";
 import type * as T from "./types";
 
-export type View = "dashboard" | "review" | "disk" | "duplicates" | "shortcuts" | "startup" | "history" | "settings" | "about";
+export type View = "dashboard" | "review" | "disk" | "duplicates" | "old" | "shortcuts" | "startup" | "history" | "settings" | "about";
 
 export interface RunState {
-  kind: "scan" | "clean" | "dupes-find" | "dupes-remove" | "usage";
+  kind: "scan" | "clean" | "dupes-find" | "dupes-remove" | "old-find" | "old-remove" | "usage";
   opId: string | null;
   phase: string;
   filesSeen: number;
@@ -266,6 +266,41 @@ export async function removeDupes(dryRun: boolean): Promise<T.CleanReport | null
   if (!fin.ok) fail(fin.error ?? "Removing duplicates failed.");
   dupes.report = await api.getReport();
   return dupes.report;
+}
+
+// ---- old files --------------------------------------------------------------------------
+
+export const old = $state({
+  roots: [] as string[],
+  minSize: 100 * 1024 * 1024,
+  minAgeDays: 365,
+  result: null as T.OldResult | null,
+  report: null as T.CleanReport | null,
+});
+/** Ticked files, as positions in `old.result.files`. Nothing is ever ticked for you. */
+export const oldPicked = new SvelteSet<number>();
+
+export async function findOld() {
+  app.error = "";
+  app.notice = "";
+  oldPicked.clear();
+  old.result = null;
+  old.report = null;
+  const fin = await track("old-find", () => api.startFindOld(old.roots, old.minSize, old.minAgeDays));
+  if (fin.cancelled) {
+    app.notice = "Search cancelled.";
+    return;
+  }
+  if (!fin.ok) return fail(fin.error ?? "The search failed.");
+  old.result = await api.getOld();
+}
+
+export async function removeOld(dryRun: boolean) {
+  app.error = "";
+  const chosen = [...oldPicked].sort((a, b) => a - b);
+  const fin = await track("old-remove", () => api.startRemoveOld(chosen, dryRun));
+  if (!fin.ok) fail(fin.error ?? "Moving the files failed.");
+  old.report = await api.getReport();
 }
 
 // ---- disk space -------------------------------------------------------------------------

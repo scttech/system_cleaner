@@ -33,6 +33,7 @@ cargo run -p tidy-cli -- targets
 cargo run -p tidy-cli -- insights
 cargo run -p tidy-cli -- usage <PATH>   # read-only
 cargo run -p tidy-cli -- summary
+cargo run -p tidy-cli -- old <PATH>...   # read-only; never use `--remove ... --yes` on real folders while developing
 cargo run -p tidy-cli -- scheduled-scan --no-email   # read-only scan with the app's settings; never send real mail or create a real scheduled task while developing
 cargo run -p tidy-cli -- shortcuts list   # `shortcuts clean --yes` moves real shortcuts: do not run it while developing
 cargo run -p tidy-cli -- startup list   # disable/enable <id> change real startup entries: do not run against this machine while developing

@@ -20,6 +20,7 @@ use tidy_core::datadir::DataDir;
 use tidy_core::dupes::{self, DupeExecutor, DupeOptions, DupeResult};
 use tidy_core::insights;
 use tidy_core::journal::Change;
+use tidy_core::oldfiles::{self, OldOptions, OldResult, RemoveOptions};
 use tidy_core::plan::{CleanPlan, CleanReport, DeleteMode, PlanItem, ScanResult, PLAN_VERSION};
 use tidy_core::preview::{self, Preview};
 use tidy_core::safety::Policy;
@@ -529,6 +530,105 @@ fn start_remove_dupes(
     }))
 }
 
+// ---- Old files -----------------------------------------------------------------------
+
+#[tauri::command]
+fn start_find_old(
+    app: AppHandle,
+    s: State<'_, Shared>,
+    roots: Vec<String>,
+    min_size: u64,
+    min_age_days: u64,
+) -> String {
+    let cfg = s.settings().load();
+    let mut options = OldOptions::new(roots.into_iter().map(PathBuf::from).collect());
+    options.min_size = min_size;
+    options.min_age = std::time::Duration::from_secs(min_age_days.saturating_mul(86_400));
+    options
+        .skip_dir_names
+        .extend(cfg.advanced.dupe_skip_folders.iter().cloned());
+    let shared = s.inner().clone();
+    *shared.old.lock().unwrap() = None;
+    ops::spawn(&app, s.inner(), move |sink, cancel| {
+        let mut result =
+            oldfiles::find(&options, &Policy::for_selected_roots(), sink, cancel).map_err(err)?;
+        result.files.retain(|f| !cfg.is_excluded(&f.path.0));
+        *shared.old.lock().unwrap() = Some(result);
+        Ok(())
+    })
+}
+
+#[tauri::command]
+fn get_old(s: State<'_, Shared>) -> Option<OldResult> {
+    s.old.lock().unwrap().clone()
+}
+
+/// Moves the chosen files (positions in the last search) to the Trash.
+#[tauri::command]
+fn start_remove_old(
+    app: AppHandle,
+    s: State<'_, Shared>,
+    indices: Vec<usize>,
+    dry_run: bool,
+) -> Res<String> {
+    let cfg = s.settings().load();
+    let result = s
+        .old
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or("there are no results; search first")?;
+    let chosen: Vec<PathBuf> = indices
+        .iter()
+        .filter_map(|&i| result.files.get(i))
+        .filter(|f| !cfg.is_excluded(&f.path.0))
+        .map(|f| f.path.0.clone())
+        .collect();
+    let audit = AuditLog::open_default().map_err(err)?;
+    let shared = s.inner().clone();
+    Ok(ops::spawn(&app, s.inner(), move |sink, cancel| {
+        let report = oldfiles::remove(
+            &result,
+            &chosen,
+            &Policy::for_selected_roots(),
+            &OsDisposer,
+            &audit,
+            RemoveOptions {
+                dry_run,
+                detect_in_use: cfg.detect_in_use,
+            },
+            sink,
+            cancel,
+        );
+        match report {
+            Ok(r) => {
+                *shared.report.lock().unwrap() = Some(r);
+                Ok(())
+            }
+            Err(tidy_core::clean::ExecError::Audit { source, report }) => {
+                *shared.report.lock().unwrap() = Some(*report);
+                Err(format!(
+                    "The run was stopped because the audit log could not be written: {source}"
+                ))
+            }
+            Err(e) => Err(err(e)),
+        }
+    }))
+}
+
+#[tauri::command]
+fn reveal_old(s: State<'_, Shared>, file: usize) -> Res<()> {
+    let path = s
+        .old
+        .lock()
+        .unwrap()
+        .as_ref()
+        .and_then(|r| r.files.get(file))
+        .map(|f| f.path.0.clone())
+        .ok_or("that file is no longer in the results")?;
+    reveal(&path)
+}
+
 // ---- Disk space (read-only) ----------------------------------------------------------
 
 /// Quick choices for what to measure: the local drives (or `/`) and the home folder.
@@ -879,6 +979,10 @@ pub fn run() {
             get_dupes,
             suggest_dupes,
             start_remove_dupes,
+            start_find_old,
+            get_old,
+            start_remove_old,
+            reveal_old,
             usage_places,
             start_usage,
             usage_view,

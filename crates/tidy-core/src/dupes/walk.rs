@@ -13,13 +13,13 @@ use crate::platform;
 use crate::safety::{Policy, Refusal};
 use crate::scan::CancelToken;
 
-pub(super) struct Entry {
+pub(crate) struct Entry {
     pub path: PathBuf,
     pub size: u64,
     pub modified: Option<SystemTime>,
 }
 
-pub(super) struct Walker<'a> {
+pub(crate) struct Walker<'a> {
     pub min_size: u64,
     /// Lowercased directory names that are never entered (below a root).
     pub skip_dirs: HashSet<String>,
@@ -35,7 +35,7 @@ pub(super) struct Walker<'a> {
 
 impl Walker<'_> {
     /// All eligible files beneath `root`. Links are never followed or counted.
-    pub(super) fn collect(&self, root: &Path) -> Vec<Entry> {
+    pub(crate) fn collect(&self, root: &Path) -> Vec<Entry> {
         self.walk_dir(root)
     }
 

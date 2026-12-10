@@ -10,7 +10,7 @@
 
 mod hash;
 pub mod resolve;
-mod walk;
+pub(crate) mod walk;
 
 #[cfg(test)]
 mod tests;
@@ -148,21 +148,18 @@ fn report(sink: &dyn ProgressSink, phase: &str, seen: u64, bytes: u64, path: &Pa
     });
 }
 
-/// Searches `options.roots` for byte-identical files. Read-only. Use
-/// [`Policy::for_selected_roots`] unless you have a reason not to.
-pub fn find(
-    options: &DupeOptions,
+/// Checks the folders a person chose, and drops any that are inside another.
+pub(crate) fn prepare_roots(
+    chosen: &[PathBuf],
     policy: &Policy,
-    sink: &dyn ProgressSink,
-    cancel: &CancelToken,
-) -> Result<DupeResult, DupeError> {
-    if options.roots.is_empty() {
+) -> Result<Vec<PathBuf>, DupeError> {
+    if chosen.is_empty() {
         return Err(DupeError::NoRoots);
     }
     // Roots keep the form the caller gave (made absolute) so reported paths read naturally;
     // the canonical form is only used to drop roots nested inside another root.
     let mut pairs: Vec<(PathBuf, PathBuf)> = Vec::new();
-    for r in &options.roots {
+    for r in chosen {
         let bad = |reason: String| DupeError::BadRoot {
             path: r.clone(),
             reason,
@@ -180,6 +177,18 @@ pub fn find(
         .filter(|(_, c)| !canons.iter().any(|o| o != c && c.starts_with(o)))
         .map(|(a, _)| a)
         .collect();
+    Ok(roots)
+}
+
+/// Searches `options.roots` for byte-identical files. Read-only. Use
+/// [`Policy::for_selected_roots`] unless you have a reason not to.
+pub fn find(
+    options: &DupeOptions,
+    policy: &Policy,
+    sink: &dyn ProgressSink,
+    cancel: &CancelToken,
+) -> Result<DupeResult, DupeError> {
+    let roots = prepare_roots(&options.roots, policy)?;
 
     let mut globs = GlobSetBuilder::new();
     for g in &options.ignore {

@@ -8,6 +8,7 @@ use tidy_core::datadir;
 use tidy_core::dupes::DupeResult;
 use tidy_core::insights::shortcuts::ShortcutReport;
 use tidy_core::journal::Journal;
+use tidy_core::oldfiles::OldResult;
 use tidy_core::plan::{CleanReport, ScanResult};
 use tidy_core::scan::CancelToken;
 use tidy_core::settings::SettingsStore;
@@ -28,6 +29,7 @@ pub struct Inner {
     pub report: Mutex<Option<CleanReport>>,
     pub usage: Mutex<Option<Usage>>,
     pub shortcuts: Mutex<Option<ShortcutReport>>,
+    pub old: Mutex<Option<OldResult>>,
     ops: Mutex<HashMap<String, CancelToken>>,
     next_op: AtomicU64,
 }
@@ -47,6 +49,7 @@ impl Shared {
             report: Mutex::new(None),
             usage: Mutex::new(None),
             shortcuts: Mutex::new(None),
+            old: Mutex::new(None),
             ops: Mutex::new(HashMap::new()),
             next_op: AtomicU64::new(1),
         })))

@@ -1,7 +1,7 @@
 // Searching and sorting what is on screen. These return *positions* in the original lists,
 // never copies, because positions are how a selection is sent to the backend.
 import { pathText } from "./format";
-import type { DupeGroup, ScanItem } from "./types";
+import type { DupeGroup, OldFile, ScanItem } from "./types";
 
 export const ITEM_SORTS = {
   largest: "Largest first",
@@ -38,6 +38,24 @@ export function listItems(items: ScanItem[], query: string, sort: ItemSort): num
     newest: (a, b) => date(b) - date(a),
     oldest: (a, b) => date(a) - date(b),
     path: (a, b) => pathText(items[a].path).localeCompare(pathText(items[b].path)),
+  };
+  return found.sort(compare[sort]);
+}
+
+export const OLD_SORTS = {
+  largest: "Largest first",
+  oldest: "Oldest first",
+  path: "Path A to Z",
+} as const;
+export type OldSort = keyof typeof OLD_SORTS;
+
+export function listOld(files: OldFile[], query: string, sort: OldSort): number[] {
+  const q = query.trim();
+  const found = files.map((_, i) => i).filter((i) => !q || matches(pathText(files[i].path), q));
+  const compare: Record<OldSort, (a: number, b: number) => number> = {
+    largest: (a, b) => files[b].bytes - files[a].bytes,
+    oldest: (a, b) => files[a].changed_unix - files[b].changed_unix,
+    path: (a, b) => pathText(files[a].path).localeCompare(pathText(files[b].path)),
   };
   return found.sort(compare[sort]);
 }

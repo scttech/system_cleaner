@@ -94,6 +94,10 @@ It does not "optimize" memory or stop programs. On Windows, the command-line too
 
 Yes. Add it under **Settings**, in excluded folders.
 
+## Can it find files I have forgotten about?
+
+Yes. **Old files** lists large files in folders you choose that have not been modified in six months to five years. It cannot tell whether you still open them, so nothing is ticked for you. Anything you remove goes to the Recycle Bin or Trash, where the space is freed once you empty it.
+
 ## Can it scan automatically?
 
 Yes. In **Settings**, under **Scheduled scans**, choose daily, weekly or monthly and a time. Your system's own scheduler runs the scan, so Tidy does not need to be open, but the computer must be on and you must be signed in. On Windows laptops, the scan may not run while on battery. A scheduled scan never cleans anything.

@@ -59,6 +59,10 @@ Before testing, create on the test machine:
 - [ ] The identical files are found; the last copy in a group cannot be ticked.
 - [ ] Removed copies are in the Trash or Recycle Bin and can be restored.
 
+### Old files
+- [ ] Searching a folder lists only large files older than the chosen age, with nothing ticked.
+- [ ] **Preview only** changes nothing. **Move to Trash** moves just the ticked files, and they can be restored.
+
 ### Startup and history
 - [ ] Turning a startup entry off and on works, and is reflected by the operating system's own startup settings after a restart.
 - [ ] History lists the change, and undo restores it.

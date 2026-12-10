@@ -63,6 +63,15 @@ export interface DupeGroup {
   bytes_each: number;
   files: DupeFile[];
 }
+export interface OldFile {
+  path: RawPath;
+  bytes: number;
+  changed_unix: number;
+}
+export interface OldResult {
+  files: OldFile[];
+  skipped_entries: number;
+}
 export interface DupeResult {
   groups: DupeGroup[];
   files_examined: number;

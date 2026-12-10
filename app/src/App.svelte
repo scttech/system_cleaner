@@ -8,6 +8,7 @@
   import DiskSpace from "./lib/DiskSpace.svelte";
   import Shortcuts from "./lib/Shortcuts.svelte";
   import Duplicates from "./lib/Duplicates.svelte";
+  import OldFiles from "./lib/OldFiles.svelte";
   import Startup from "./lib/Startup.svelte";
   import History from "./lib/History.svelte";
   import Settings from "./lib/Settings.svelte";
@@ -19,6 +20,7 @@
     ["review", "Review"],
     ["disk", "Disk space"],
     ["duplicates", "Duplicates"],
+    ["old", "Old files"],
     ["shortcuts", "Shortcuts"],
     ["startup", "Startup"],
     ["history", "History"],
@@ -72,6 +74,7 @@
         {:else if app.view === "disk"}<DiskSpace />
         {:else if app.view === "shortcuts"}<Shortcuts />
         {:else if app.view === "duplicates"}<Duplicates />
+        {:else if app.view === "old"}<OldFiles />
         {:else if app.view === "startup"}<Startup />
         {:else if app.view === "history"}<History />
         {:else if app.view === "settings"}<Settings />

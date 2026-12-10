@@ -27,7 +27,8 @@ Commercial "PC optimizer" suites inflate their findings ("37,742 issues!") to up
 6. **Read-only insights:** memory use and stale registry entries, reported honestly rather than "fixed".
 7. **Broken shortcut cleanup (Windows):** pick the ones to remove; they go to the Recycle Bin.
 8. **Opt-in registry cleanup (Windows):** a narrow set of the current user's stale entries, backed up first and undoable. CLI only for now.
-9. **Scheduled scans:** daily, weekly or monthly, with an optional email report sent through your own mail account. A scheduled scan never cleans anything.
+9. **Old files finder:** large files that have not changed in months or years. You pick what goes to the Trash.
+10. **Scheduled scans:** daily, weekly or monthly, with an optional email report sent through your own mail account. A scheduled scan never cleans anything.
 
 ## Try it
 

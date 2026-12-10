@@ -1,6 +1,7 @@
 mod age;
 mod changes_cmd;
 mod dupes_cmd;
+mod old_cmd;
 mod render;
 mod shortcuts_cmd;
 mod usage_cmd;
@@ -120,6 +121,32 @@ enum Command {
         /// Do not check whether files are open in another program.
         #[arg(long)]
         no_in_use_check: bool,
+    },
+    /// Find large files that have not changed in a long time. Read-only unless --remove
+    /// is given.
+    Old {
+        /// Folders to search.
+        #[arg(required = true, value_name = "PATH")]
+        paths: Vec<PathBuf>,
+        /// Ignore files smaller than this, e.g. 500m, 1g.
+        #[arg(long, default_value = "100m", value_name = "SIZE")]
+        min_size: String,
+        /// Only files not modified or created for this long, e.g. 180d, 52w.
+        #[arg(long, default_value = "365d", value_name = "AGE")]
+        older_than: String,
+        /// How many files to list (largest first).
+        #[arg(long, default_value_t = 30, value_name = "N")]
+        top: usize,
+        /// Print the full result as JSON.
+        #[arg(long, conflicts_with = "remove")]
+        json: bool,
+        /// Move this file (one of those found) to the Trash. Repeatable. A preview
+        /// without --yes.
+        #[arg(long, value_name = "FILE")]
+        remove: Vec<PathBuf>,
+        /// Actually move the files named with --remove.
+        #[arg(long, requires = "remove")]
+        yes: bool,
     },
     /// See and switch off programs that start at login. Entries are only ever disabled or
     /// re-enabled, never deleted.
@@ -374,6 +401,23 @@ fn main() -> Result<ExitCode> {
         Command::Shortcuts(ShortcutsCmd::Clean { yes }) => shortcuts_cmd::cmd_clean(yes),
         Command::Summary { json } => changes_cmd::cmd_summary(json),
         Command::History { json } => changes_cmd::cmd_history(json),
+        Command::Old {
+            paths,
+            min_size,
+            older_than,
+            top,
+            json,
+            remove,
+            yes,
+        } => old_cmd::cmd_old(old_cmd::OldArgs {
+            paths,
+            min_size,
+            older_than,
+            top,
+            json,
+            remove,
+            yes,
+        }),
         Command::Usage { path, top, json } => usage_cmd::cmd_usage(&path, top, json),
         Command::Undo { id, yes } => changes_cmd::cmd_undo(&id, yes),
         Command::Insights { json } => {

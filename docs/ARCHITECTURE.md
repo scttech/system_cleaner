@@ -140,6 +140,9 @@ Frontend (`app/src`, Svelte 5 + TypeScript): `lib/api.ts` is the only file that 
 ## Advanced settings
 `advanced.rs` holds the rules a person may change (duplicate skips, which Safe categories start ticked, Trash instead of permanent delete, size of the largest-files list) and applies them to targets and duplicate options. They are used by the app; the CLI has its own flags. Changing a delete mode discards the stored scan.
 
+## Old files
+`oldfiles.rs` reuses the duplicate finder's walker and root checks, keeps files whose later of modification and creation time is older than the limit (access times are too unreliable to use), and removes only paths present in the search result, through `safety::authorize`, to the Trash.
+
 ## Scheduled scans
 The operating system's scheduler starts the app with `--scheduled-scan`, which scans without opening a window and exits (`tidy scheduled-scan` does the same from the CLI). `schedule.rs` in the core holds the settings, the report text and the registration: a Task Scheduler task on Windows, a LaunchAgent on macOS, a systemd user timer on Linux (Linux without systemd is not supported). All are per-user, with no elevation. Turning the schedule off deletes the Windows task, and unloads the agent or disables the timer elsewhere.
 
