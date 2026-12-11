@@ -155,6 +155,38 @@ extern "system" {
     fn GetDriveTypeW(root_path_name: *const u16) -> u32;
 }
 
+#[link(name = "user32")]
+extern "system" {
+    fn EnumWindows(callback: extern "system" fn(isize, isize) -> i32, lparam: isize) -> i32;
+    fn IsWindowVisible(hwnd: isize) -> i32;
+    fn GetWindowThreadProcessId(hwnd: isize, process_id: *mut u32) -> u32;
+}
+
+extern "system" fn collect_visible(hwnd: isize, lparam: isize) -> i32 {
+    // SAFETY: `lparam` is the address of the `Vec<u32>` that `visible_window_pids` keeps
+    // alive for the whole `EnumWindows` call, and nothing else touches it meanwhile.
+    let pids = unsafe { &mut *(lparam as *mut Vec<u32>) };
+    // SAFETY: `hwnd` comes from the system; both calls only read window information.
+    unsafe {
+        if IsWindowVisible(hwnd) != 0 {
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, &mut pid);
+            if pid != 0 {
+                pids.push(pid);
+            }
+        }
+    }
+    1 // keep going
+}
+
+/// The ids of processes that own a visible top-level window. Read-only.
+pub(crate) fn visible_window_pids() -> Option<std::collections::HashSet<u32>> {
+    let mut pids: Vec<u32> = Vec::new();
+    // SAFETY: the callback matches the required signature, and `pids` outlives the call.
+    let ok = unsafe { EnumWindows(collect_visible, &mut pids as *mut Vec<u32> as isize) };
+    (ok != 0).then(|| pids.into_iter().collect())
+}
+
 const DRIVE_FIXED: u32 = 3;
 
 /// Roots of the fixed drives. Network, removable and optical drives are left out.

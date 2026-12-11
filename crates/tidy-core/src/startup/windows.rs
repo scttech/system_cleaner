@@ -1,18 +1,23 @@
-//! Windows startup entries: the `Run` keys and the Startup folders. Tidy's only registry
-//! write is the per-user `StartupApproved` value for an entry, the same flag Task Manager
-//! sets. It never writes to the `Run` keys themselves and never deletes a value or file.
-//! Machine-wide (HKLM, common Startup folder) entries are listed read-only.
+//! Windows startup entries: the `Run` keys and the Startup folders. Switching one writes
+//! only its per-user `StartupApproved` value, the same flag Task Manager sets. The user's
+//! `Run` key and Startup folder are changed only to remove an entry whose program is gone,
+//! or to put it back (see `remove`). Machine-wide (HKLM, common Startup folder) entries are listed read-only.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_SET_VALUE, REG_BINARY};
+use winreg::enums::{
+    HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_SET_VALUE, REG_BINARY, REG_EXPAND_SZ,
+    REG_SZ,
+};
 use winreg::{RegKey, RegValue, HKEY};
 
 use super::approved;
-use super::{Scope, Source, StartupBackend, StartupEntry, StartupError};
-use crate::insights::shortcuts::parse_lnk_target;
+use super::{RemovableStartup, Saved, Scope, Source, StartupBackend, StartupEntry, StartupError};
+use crate::clean::Disposer;
+use crate::insights::shortcuts::{is_lnk, parse_lnk_target};
+use crate::safety::{self, Action, Intent, Policy};
 
 const CV: &str = r"Software\Microsoft\Windows\CurrentVersion";
 
@@ -132,6 +137,104 @@ impl WindowsBackend {
 
 fn plain_file_name(name: &str) -> bool {
     !name.is_empty() && !name.contains(['/', '\\', '\0', ':']) && name != "." && name != ".."
+}
+
+impl WindowsBackend {
+    fn run_key(&self, access: u32) -> std::io::Result<RegKey> {
+        RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(&self.run, access)
+    }
+
+    /// The path of a shortcut in the user's Startup folder. Refuses anything else.
+    fn shortcut_path(&self, file: &str) -> Result<PathBuf, StartupError> {
+        match &self.user_startup {
+            Some(dir) if plain_file_name(file) && is_lnk(Path::new(file)) => Ok(dir.join(file)),
+            _ => Err(StartupError::InvalidId(file.into())),
+        }
+    }
+}
+
+impl RemovableStartup for WindowsBackend {
+    fn save(&self, id: &str) -> Result<Saved, StartupError> {
+        let mut parts = id.splitn(3, ':');
+        match (parts.next(), parts.next(), parts.next()) {
+            (Some("run"), Some("hkcu"), Some(name)) => {
+                let value = self.run_key(KEY_READ)?.get_raw_value(name)?;
+                // Only text can start a program; anything else is not ours to guess at.
+                if value.vtype != REG_SZ && value.vtype != REG_EXPAND_SZ {
+                    return Err(StartupError::Changed(name.into()));
+                }
+                Ok(Saved::RegistryValue {
+                    name: name.into(),
+                    expandable: value.vtype == REG_EXPAND_SZ,
+                    data: value.bytes.to_vec(),
+                })
+            }
+            (Some("startup"), Some("user"), Some(file)) => Ok(Saved::Shortcut {
+                file: file.into(),
+                data: fs::read(self.shortcut_path(file)?)?,
+            }),
+            _ => Err(StartupError::InvalidId(id.into())),
+        }
+    }
+
+    fn take_out(&self, saved: &Saved, disposer: &dyn Disposer) -> Result<(), StartupError> {
+        match saved {
+            Saved::RegistryValue { name, data, .. } => {
+                let key = self.run_key(KEY_READ | KEY_SET_VALUE)?;
+                if key.get_raw_value(name)?.bytes[..] != data[..] {
+                    return Err(StartupError::Changed(name.clone()));
+                }
+                key.delete_value(name)?;
+            }
+            Saved::Shortcut { file, data } => {
+                let path = self.shortcut_path(file)?;
+                let roots: Vec<PathBuf> = self.user_startup.iter().cloned().collect();
+                let intent = Intent {
+                    action: Action::Trash,
+                    roots: &roots,
+                };
+                let authorized = safety::authorize(&path, &intent, &Policy::for_selected_roots())
+                    .map_err(|r| std::io::Error::other(r.to_string()))?;
+                if fs::read(authorized.path())? != *data {
+                    return Err(StartupError::Changed(file.clone()));
+                }
+                disposer.trash(&authorized)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn put_back(&self, saved: &Saved) -> Result<(), StartupError> {
+        match saved {
+            Saved::RegistryValue {
+                name,
+                expandable,
+                data,
+            } => {
+                let (key, _) = RegKey::predef(HKEY_CURRENT_USER)
+                    .create_subkey_with_flags(&self.run, KEY_READ | KEY_SET_VALUE)?;
+                if key.get_raw_value(name).is_ok() {
+                    return Err(StartupError::Changed(name.clone()));
+                }
+                key.set_raw_value(
+                    name,
+                    &RegValue {
+                        bytes: data.clone().into(),
+                        vtype: if *expandable { REG_EXPAND_SZ } else { REG_SZ },
+                    },
+                )?;
+            }
+            Saved::Shortcut { file, data } => {
+                // `create_new`: fails rather than overwrite.
+                let mut f = fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(self.shortcut_path(file)?)?;
+                std::io::Write::write_all(&mut f, data)?;
+            }
+        }
+        Ok(())
+    }
 }
 
 impl StartupBackend for WindowsBackend {

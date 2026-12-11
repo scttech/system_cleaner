@@ -42,6 +42,8 @@ pub struct ProgramReport {
     pub several_versions: Vec<Vec<Installed>>,
     /// Ids of startup entries whose program is no longer there.
     pub missing: Vec<String>,
+    /// Ids of the missing ones that Tidy can remove (see `startup::remove`).
+    pub removable: Vec<String>,
     /// Folders that uninstalled programs did not remove.
     pub leftovers: Vec<Leftover>,
 }
@@ -104,7 +106,14 @@ pub fn report(entries: &[StartupEntry]) -> ProgramReport {
         several_versions: several_versions(&programs),
         missing: entries
             .iter()
-            .filter(|e| leftovers::runs_nothing(&e.command))
+            .filter(|e| {
+                crate::startup::starts_nothing(&e.command) || leftovers::runs_nothing(&e.command)
+            })
+            .map(|e| e.id.clone())
+            .collect(),
+        removable: entries
+            .iter()
+            .filter(|e| crate::startup::can_remove(e))
             .map(|e| e.id.clone())
             .collect(),
         leftovers: leftovers::on_this_computer(&programs),

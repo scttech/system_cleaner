@@ -54,6 +54,29 @@ pub fn undo_change(
                 Err(e) => Err(UndoFailure::Failed(e.to_string())),
             }
         }
+        ChangeKind::StartupRemoved { .. } => {
+            use crate::startup::{self, UndoError};
+            let backend = startup::remover()
+                .ok_or_else(|| UndoFailure::Refused("this can only be undone on Windows".into()))?;
+            match startup::restore(backend.as_ref(), audit, journal, change, dry_run) {
+                Ok(entry) => {
+                    let line = if dry_run {
+                        format!("{entry} would be put back.")
+                    } else {
+                        format!("{entry} is back.")
+                    };
+                    Ok(UndoSummary {
+                        dry_run,
+                        lines: vec![line],
+                        complete: true,
+                    })
+                }
+                Err(
+                    e @ (UndoError::Conflict(_) | UndoError::AlreadyUndone | UndoError::WrongKind),
+                ) => Err(UndoFailure::Refused(e.to_string())),
+                Err(e) => Err(UndoFailure::Failed(e.to_string())),
+            }
+        }
         ChangeKind::Registry { .. } => undo_registry(journal, audit, change, dry_run),
     }
 }

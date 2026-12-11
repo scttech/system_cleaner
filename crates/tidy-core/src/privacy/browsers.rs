@@ -17,7 +17,7 @@ pub enum Browser {
 }
 
 impl Browser {
-    const ALL: [Browser; 5] = [
+    pub(super) const ALL: [Browser; 5] = [
         Browser::Chrome,
         Browser::Edge,
         Browser::Brave,
@@ -35,6 +35,11 @@ impl Browser {
         }
     }
 
+    /// The browser with this [`id`](Self::id).
+    pub fn from_id(id: &str) -> Option<Browser> {
+        Browser::ALL.into_iter().find(|b| b.id() == id)
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Browser::Chrome => "Google Chrome",
@@ -47,7 +52,7 @@ impl Browser {
 
     /// What its processes are called, lowercased and without `.exe`. Some Linux builds of
     /// Chromium call themselves `chrome`, so that counts for both.
-    fn process_names(self) -> &'static [&'static str] {
+    pub(super) fn process_names(self) -> &'static [&'static str] {
         match self {
             Browser::Chrome => &["chrome", "google chrome", "google-chrome"],
             Browser::Edge => &["msedge", "microsoft edge"],

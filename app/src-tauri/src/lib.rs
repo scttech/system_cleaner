@@ -749,6 +749,22 @@ async fn find_shortcuts(s: State<'_, Shared>) -> Res<insights::shortcuts::Shortc
     Ok(report)
 }
 
+/// Opens the folder of one broken shortcut with it highlighted, so the user can delete it in
+/// File Explorer, which asks Windows for administrator permission itself when a shared
+/// folder needs it. Tidy never runs elevated. Only shortcuts in the last report qualify.
+#[tauri::command]
+fn reveal_shortcut(s: State<'_, Shared>, index: usize) -> Res<()> {
+    let path = s
+        .shortcuts
+        .lock()
+        .unwrap()
+        .as_ref()
+        .and_then(|r| r.broken.get(index))
+        .map(|b| b.shortcut.0.clone())
+        .ok_or("that shortcut is no longer in the results")?;
+    reveal(&path)
+}
+
 /// Moves the chosen shortcuts (positions in the last report) to the Recycle Bin.
 #[tauri::command]
 async fn remove_shortcuts(
@@ -794,6 +810,32 @@ async fn find_privacy() -> Res<Vec<privacy::Item>> {
     })
     .await
     .map_err(err)
+}
+
+/// Ids of browsers that are running with no window, so Tidy could stop them.
+#[tauri::command]
+async fn background_browsers() -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        privacy::background_only()
+            .into_iter()
+            .map(|b| b.id().to_string())
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// Stops a browser that is only running in the background (no window), so its files can be
+/// cleared. Core checks again that it has no window. Only the browser id comes from the UI.
+#[tauri::command]
+async fn stop_browser(browser: String) -> Res<usize> {
+    let audit = AuditLog::open_default().map_err(err)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let b = privacy::Browser::from_id(&browser).ok_or("unknown browser")?;
+        privacy::stop_browser(b, &audit).map_err(err)
+    })
+    .await
+    .map_err(err)?
 }
 
 /// Moves the chosen cookies and history to the Recycle Bin. The files are looked up again
@@ -1021,6 +1063,17 @@ fn open_installed_apps() -> Res<()> {
     tauri_plugin_opener::open_url("ms-settings:appsfeatures", None::<&str>).map_err(err)
 }
 
+/// Removes a startup entry whose program is gone. The core checks that again, and saves a
+/// backup so History can undo it.
+#[tauri::command]
+fn remove_startup(s: State<'_, Shared>, id: String) -> Res<()> {
+    let backend = startup::remover().ok_or("removing entries is only supported on Windows")?;
+    let audit = AuditLog::open_default().map_err(err)?;
+    startup::remove(backend.as_ref(), &OsDisposer, &audit, &s.journal(), &id)
+        .map(|_| ())
+        .map_err(err)
+}
+
 #[tauri::command]
 fn set_startup(s: State<'_, Shared>, id: String, enabled: bool) -> Res<()> {
     let backend = startup::backend().ok_or("startup entries are not supported on this system")?;
@@ -1149,8 +1202,12 @@ pub fn run() {
             reveal_usage,
             find_shortcuts,
             remove_shortcuts,
+            reveal_shortcut,
+            background_browsers,
+            stop_browser,
             list_startup,
             set_startup,
+            remove_startup,
             startup_programs,
             open_installed_apps,
             reveal_leftover,

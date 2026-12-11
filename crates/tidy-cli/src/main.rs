@@ -151,8 +151,8 @@ enum Command {
         #[arg(long, requires = "remove")]
         yes: bool,
     },
-    /// See and switch off programs that start at login. Entries are only ever disabled or
-    /// re-enabled, never deleted.
+    /// See and switch off programs that start at login. Only an entry whose program is
+    /// gone can be removed.
     #[command(subcommand)]
     Startup(StartupCmd),
     /// Opt-in cleanup of stale registry entries (current user only), with backup and undo.
@@ -315,6 +315,15 @@ enum StartupCmd {
         #[arg(long)]
         yes: bool,
     },
+    /// Remove an entry whose program no longer exists (Windows). Backed up, so
+    /// `tidy undo` can put it back.
+    Remove {
+        /// The entry id shown by `tidy startup list`.
+        id: String,
+        /// Actually remove it. Without this, only show what would happen.
+        #[arg(long)]
+        yes: bool,
+    },
     /// Let a disabled entry start at login again.
     Enable {
         /// The entry id shown by `tidy startup list`.
@@ -341,6 +350,7 @@ fn cmd_startup(cmd: StartupCmd) -> Result<ExitCode> {
             }
             return Ok(ExitCode::SUCCESS);
         }
+        StartupCmd::Remove { id, yes } => return cmd_startup_remove(&id, yes),
         StartupCmd::Disable { id, yes } => (id, false, yes),
         StartupCmd::Enable { id, yes } => (id, true, yes),
     };
@@ -381,6 +391,40 @@ fn cmd_startup(cmd: StartupCmd) -> Result<ExitCode> {
         }
         Err(e) => Err(e.into()),
     }
+}
+
+fn cmd_startup_remove(id: &str, yes: bool) -> Result<ExitCode> {
+    use tidy_core::startup;
+    let Some(backend) = startup::remover() else {
+        bail!("removing startup entries is only supported on Windows");
+    };
+    let Some(entry) = backend.list()?.into_iter().find(|e| e.id == id) else {
+        eprintln!("no startup entry with id '{id}'");
+        return Ok(ExitCode::FAILURE);
+    };
+    if !startup::can_remove(&entry) {
+        eprintln!(
+            "'{}' cannot be removed: only your own entries whose program is gone can be. Use `tidy startup disable` instead.",
+            entry.name
+        );
+        return Ok(ExitCode::FAILURE);
+    }
+    if !yes {
+        println!(
+            "DRY RUN: nothing was changed. This would remove '{}', which runs a program that is gone:\n  {}\nRe-run with --yes. It can be undone with `tidy undo`.",
+            entry.name, entry.command
+        );
+        return Ok(ExitCode::SUCCESS);
+    }
+    if !changes_cmd::confirm(&format!("This will remove '{}'.", entry.name))? {
+        println!("Cancelled. Nothing was changed.");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let audit = AuditLog::open_default().context("could not locate the audit log")?;
+    let journal = tidy_core::journal::Journal::open_default()?;
+    let change = startup::remove(backend.as_ref(), &OsDisposer, &audit, &journal, id)?;
+    println!("Removed. Undo with `tidy undo {} --yes`.", change.id);
+    Ok(ExitCode::SUCCESS)
 }
 
 fn main() -> Result<ExitCode> {

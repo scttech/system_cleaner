@@ -9,7 +9,7 @@
   let entries = $state<StartupEntry[] | null>(null);
   let pending = $state<{ entry: StartupEntry; enable: boolean } | null>(null);
   let message = $state("");
-  let programs = $state<ProgramReport>({ by_entry: {}, several_versions: [], missing: [], leftovers: [] });
+  let programs = $state<ProgramReport>({ by_entry: {}, several_versions: [], missing: [], removable: [], leftovers: [] });
   /** The program the person wants to uninstall. */
   let uninstall = $state<string | null>(null);
   let copied = $state(false);
@@ -61,6 +61,21 @@
     await load();
   }
 
+  /** The dead entry the person is being asked about. */
+  let dropping = $state<StartupEntry | null>(null);
+  async function drop() {
+    if (!dropping) return;
+    const { id, name } = dropping;
+    dropping = null;
+    try {
+      await api.removeStartup(id);
+      message = `${name} was removed from startup. You can undo this from History.`;
+    } catch (e) {
+      fail(e);
+    }
+    await load();
+  }
+
   async function load() {
     try {
       entries = await api.listStartup();
@@ -89,7 +104,7 @@
 </script>
 
 <h1>Startup</h1>
-<p class="muted">Programs that start by themselves when you sign in. Turning one off only stops it launching at sign-in: the program stays installed and you can turn it back on at any time. Tidy never deletes startup entries.</p>
+<p class="muted">Programs that start by themselves when you sign in. Turning one off only stops it launching at sign-in: the program stays installed and you can turn it back on at any time. An entry can be removed only if the program it starts no longer exists.</p>
 
 {#if message}<p class="notice" role="status">{message}</p>{/if}
 
@@ -152,7 +167,12 @@
             {#if e.scope === "machine"}<span class="badge neutral">All users</span>{/if}
             <div class="mono muted">{e.command || "(unknown)"}</div>
             {#if programs.missing.includes(e.id)}
-              <div class="small warn">The program this starts is no longer there{e.can_toggle && e.enabled ? ", so you can safely turn it off" : ""}.</div>
+              <div class="small warn">
+                {e.command.replace(/["\s]/g, "") ? "The program this starts is no longer there." : "This entry has no command, so it starts nothing."}
+                {#if programs.removable.includes(e.id)}
+                  <button class="link" aria-label="Remove {e.name} from startup" onclick={() => (dropping = e)}>Remove…</button>
+                {/if}
+              </div>
             {/if}
             {#if programs.by_entry[e.id]}
               {@const name = programs.by_entry[e.id]}
@@ -187,6 +207,18 @@
   {#snippet actions()}
     <button class="btn" onclick={() => (pending = null)}>Cancel</button>
     <button class="btn primary" onclick={apply}>{pending?.enable ? "Turn on" : "Turn off"}</button>
+  {/snippet}
+</Modal>
+
+<Modal open={dropping !== null} title="Remove this startup entry?" onclose={() => (dropping = null)}>
+  {#if dropping}
+    <p><strong>{dropping.name}</strong> will be removed from the list of things that start when you sign in. The program it points to no longer exists:</p>
+    <p class="mono">{dropping.command}</p>
+    <p class="small muted">A backup is saved, so you can undo this from History.</p>
+  {/if}
+  {#snippet actions()}
+    <button class="btn" onclick={() => (dropping = null)}>Cancel</button>
+    <button class="btn primary" onclick={drop}>Remove</button>
   {/snippet}
 </Modal>
 

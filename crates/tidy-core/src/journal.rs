@@ -25,6 +25,11 @@ pub enum ChangeKind {
         was_enabled: bool,
         now_enabled: bool,
     },
+    /// A startup entry whose program was gone, removed. `saved` can recreate it.
+    StartupRemoved {
+        entry_id: String,
+        saved: crate::startup::Saved,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

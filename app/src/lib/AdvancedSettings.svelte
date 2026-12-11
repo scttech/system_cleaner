@@ -39,6 +39,8 @@
       <legend>Duplicate finder</legend>
       <label class="row"><input type="checkbox" checked={rules.dupe_search_dot_folders} onchange={(e) => save({ dupe_search_dot_folders: e.currentTarget.checked })} /> Search folders whose name starts with a dot</label>
       <p class="small muted">Programs keep copies in these on purpose. Removing one can break the program.</p>
+      <label class="row"><input type="checkbox" checked={rules.dupe_search_repositories} onchange={(e) => save({ dupe_search_repositories: e.currentTarget.checked })} /> Search inside git project folders</label>
+      <p class="small muted">Projects keep build output and libraries in these, with copies on purpose. Off by default; a folder you choose to search is always searched.</p>
 
       <h3 class="sub">Also skip folders named</h3>
       <ul>

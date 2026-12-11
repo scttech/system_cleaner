@@ -62,7 +62,7 @@ pub fn describe(f: Findings) -> Vec<Issue> {
             "startup entries point to programs that are gone",
         ),
         f.dead_startup,
-        "Turn them off on the Startup screen.",
+        "Turn them off or remove them on the Startup screen.",
         false,
     );
     let n = f.leftovers.len();

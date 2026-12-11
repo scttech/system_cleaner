@@ -72,6 +72,9 @@ pub struct DupeOptions {
     /// Skip folders below a root whose name starts with a dot. Tools keep their own state
     /// there (`.expo`, `.rustup`, `.vscode`, ...), often with deliberate copies.
     pub skip_dot_dirs: bool,
+    /// Skip any folder below a root that holds a `.git` folder. Projects keep build output
+    /// and vendored libraries there (`target`, `node_modules`, ...), with copies on purpose.
+    pub skip_repositories: bool,
     /// File extensions to ignore, lowercase and without the leading dot.
     pub ignore_extensions: Vec<String>,
 }
@@ -84,6 +87,7 @@ impl DupeOptions {
             ignore: Vec::new(),
             skip_dir_names: DEFAULT_SKIP_DIRS.iter().map(|s| s.to_string()).collect(),
             skip_dot_dirs: true,
+            skip_repositories: true,
             ignore_extensions: Vec::new(),
         }
     }
@@ -203,6 +207,7 @@ pub fn find(
     let walker = walk::Walker {
         min_size: options.min_size.max(1),
         skip_dot_dirs: options.skip_dot_dirs,
+        skip_repositories: options.skip_repositories,
         skip_dirs: options
             .skip_dir_names
             .iter()

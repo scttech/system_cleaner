@@ -66,11 +66,13 @@ All are **Review**, and only files older than a week are included.
 
 ## Which folders does the duplicate finder skip?
 
-Folders whose name starts with a dot (such as `.git` or `.vscode`), `node_modules`, app data and system folders. Programs keep identical copies there on purpose, and removing one can break them. If you want to search one of these, add it as its own folder.
+Folders whose name starts with a dot (such as `.git` or `.vscode`), `node_modules`, app data and system folders. Also any folder that contains a `.git` folder, because projects keep build output and libraries there (a Maven `target` folder holds the same jar in every project). You can turn this off under Advanced settings, and a folder you choose yourself is always searched. Programs keep identical copies there on purpose, and removing one can break them. If you want to search one of these, add it as its own folder.
 
 ## Can it remove broken shortcuts?
 
 Yes, on Windows, on the **Shortcuts** screen. You choose which ones, and they go to the Recycle Bin. Tidy only touches shortcuts in your own Desktop, Start Menu and Recent files. It leaves alone anything that runs at startup, is shared by all users, or points to a drive that isn't connected.
+
+For a broken shortcut shared by all users (in the all-users Start Menu or Desktop), Tidy can't delete it, because that takes administrator rights and Tidy never runs as administrator. Instead, the screen has a **Show in folder** link that opens File Explorer with that shortcut selected. Delete it there, and Windows asks for your permission itself.
 
 ## Will it make my computer faster?
 
@@ -122,7 +124,7 @@ Most providers need an **app password**, created in your account's security sett
 
 Yes, on the **Privacy** screen (or with `tidy privacy list` and `tidy privacy clear`). It covers Chrome, Edge, Brave, Chromium and Firefox. Nothing is selected until you tick it, and it is never part of a scan or a scheduled run.
 
-- **Close the browser first.** Tidy will not close it for you. Edge on Windows can keep running after its windows are closed; end it in Task Manager if Tidy still says it is open.
+- **Close the browser first.** Tidy will not close a browser that has windows open. Chrome and Edge on Windows can keep running with no window after you close them. When that is the case, the Privacy screen offers **Stop Microsoft Edge** (or Chrome, or Brave). Nothing is lost, because there is no window, and the browser starts again the next time you open it.
 - **Clearing cookies signs you out** of websites in that browser.
 - **Clearing history** also clears the downloads list and address bar suggestions, but not downloaded files.
 - **Firefox history is not offered**, because Firefox keeps it in the same file as your bookmarks. Use Firefox's own History menu.
@@ -138,6 +140,12 @@ Uninstallers do not always remove everything. On Windows, the **Startup** screen
 - **Folders left behind.** You can look inside each one, and move it to the Recycle Bin if you choose (`tidy leftovers clean` previews this; add `--yes` to do it). If the program also kept settings or data somewhere, that folder is named too. Tidy never removes it, because it may hold work you want.
 
 Folders are only listed when the uninstaller left a clear marker saying the program was removed, which apps installed with Squirrel (Slack, Postman and many others) do. Tidy does not guess from folder names, so other leftovers will not appear.
+
+## Can it remove a startup entry?
+
+Only one that points at a program which no longer exists, on Windows. The **Startup** screen shows **Remove…** next to it. A backup is saved, so you can undo it from **History**.
+
+Entries for programs that are still there can be turned off, but not removed. Entries that apply to all users are left alone, because changing them needs administrator rights.
 
 ## Can it uninstall a program I do not use?
 

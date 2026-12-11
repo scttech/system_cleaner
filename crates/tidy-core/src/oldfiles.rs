@@ -112,6 +112,7 @@ fn find_at(
     let walker = Walker {
         min_size: options.min_size.max(1),
         skip_dot_dirs: true,
+        skip_repositories: false,
         skip_dirs: options
             .skip_dir_names
             .iter()

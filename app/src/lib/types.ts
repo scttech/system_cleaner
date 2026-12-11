@@ -106,6 +106,7 @@ export type Change = {
 } & (
   | { kind: "registry"; backup: RawPath; keys: string[] }
   | { kind: "startup"; entry_id: string; was_enabled: boolean; now_enabled: boolean }
+  | { kind: "startup_removed"; entry_id: string }
 );
 export interface UndoReply {
   ok: boolean;
@@ -164,6 +165,7 @@ export interface ProgramReport {
   several_versions: InstalledVersion[][];
   /** Ids of startup entries whose program is no longer there. */
   missing: string[];
+  removable: string[];
   leftovers: Leftover[];
 }
 export interface UpdateSupport {
@@ -212,6 +214,7 @@ export interface ScheduleStatus {
 export interface AdvancedRules {
   dupe_skip_folders: string[];
   dupe_search_dot_folders: boolean;
+  dupe_search_repositories: boolean;
   dupe_ignore_types: string[];
   unticked: string[];
   trash_instead: string[];

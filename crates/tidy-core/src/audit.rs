@@ -33,10 +33,16 @@ pub enum AuditAction {
     Trash,
     Disable,
     Enable,
+    /// A dead startup entry was removed (after being backed up).
+    StartupRemove,
+    /// A removed startup entry was put back.
+    StartupRestore,
     /// A registry key was removed (after being backed up).
     RegistryDelete,
     /// A registry key was restored from its backup.
     RegistryRestore,
+    /// A browser that was only running in the background was stopped. `path` holds its name.
+    StopBrowser,
     /// A system cleanup tool was run as administrator. `path` holds the command.
     SystemTool,
 }

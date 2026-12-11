@@ -54,6 +54,9 @@ export const api = {
   usageView: (id: number) => invoke<T.UsageView | null>("usage_view", { id }),
   usageLargest: () => invoke<T.LargeFile[]>("usage_largest"),
   findShortcuts: () => invoke<T.ShortcutReport>("find_shortcuts"),
+  backgroundBrowsers: () => invoke<string[]>("background_browsers"),
+  stopBrowser: (browser: string) => invoke<number>("stop_browser", { browser }),
+  revealShortcut: (index: number) => invoke<void>("reveal_shortcut", { index }),
   removeShortcuts: (indices: number[], dryRun: boolean) =>
     invoke<T.CleanReport>("remove_shortcuts", { indices, dryRun }),
   startupPrograms: () => invoke<T.ProgramReport>("startup_programs"),
@@ -65,6 +68,7 @@ export const api = {
   clearPrivacy: (ids: string[], dryRun: boolean) =>
     invoke<T.CleanReport>("clear_privacy", { ids, dryRun }),
   removeLeftover: (name: string) => invoke<T.CleanReport>("remove_leftover", { name }),
+  removeStartup: (id: string) => invoke<void>("remove_startup", { id }),
   listStartup: () => invoke<T.StartupEntry[]>("list_startup"),
   setStartup: (id: string, enabled: boolean) => invoke<void>("set_startup", { id, enabled }),
   cleanupSummary: () => invoke<T.Summary>("cleanup_summary"),

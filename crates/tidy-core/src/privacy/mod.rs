@@ -3,12 +3,13 @@
 //! Nothing is chosen for them, and nothing here is part of a scan or a scheduled run. Only
 //! the files named in [`files`] are ever candidates, so saved passwords, bookmarks,
 //! autofill and extensions are out of reach. A browser that is running is left alone (Tidy
-//! never closes it). Everything goes through [`safety::authorize`] and is moved to the
+//! never closes it, except [`stop_browser`] for one that has no window). Everything goes through [`safety::authorize`] and is moved to the
 //! Trash, never deleted.
 //!
 //! The files are never opened.
 
 mod browsers;
+mod stop;
 #[cfg(test)]
 mod tests;
 
@@ -25,6 +26,7 @@ use crate::safety::{self, Action, Intent, Policy, Refusal};
 use crate::scan::CancelToken;
 
 pub use browsers::{installed, running, Browser, BrowserDir};
+pub use stop::{background_only, stop as stop_browser, StopError};
 
 /// The `target_id` used in reports.
 pub const REPORT_ID: &str = "privacy";

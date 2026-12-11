@@ -33,11 +33,13 @@ You can check a download against `SHA256SUMS.txt`.
 - Updates from inside the app: check when you like (or at startup, if you turn that on), and install with one click. Updates are signed.
 - Old files finder: large files that have not changed in a long time, moved to the Trash only if you choose them.
 - Scheduled scans (daily, weekly or monthly) that never clean by themselves, with an optional email report sent through your own mail account.
-- Remove broken shortcuts you choose (Windows); they go to the Recycle Bin.
+- Remove broken shortcuts you choose (Windows); they go to the Recycle Bin. Broken shortcuts shared by all users have a "Show in folder" link, so you can delete them in File Explorer, where Windows asks for administrator permission.
 - Preview images and text files when comparing duplicates.
 - Duplicate file finder that always keeps at least one copy and moves the rest to the Trash.
-- Startup manager that switches programs off and on without deleting anything.
+- Startup manager that switches programs off and on. On Windows, an entry whose program is gone, or that has no command at all, can also be removed, and put back from History.
+- On the Privacy screen, a Chrome, Edge or Brave that is running with no window (so its files stay locked) can be stopped with one click, without losing any open tabs (Windows).
 - History with undo for startup and registry changes, and an audit log of every action.
+- The duplicate finder skips git project folders (anything holding a `.git` folder), where build output holds copies on purpose; a setting turns this off.
 - Option to keep Tidy's records on another drive.
 - Advanced settings for the duplicate finder, default selections and moving caches to the Trash, with Restore defaults.
 - Read-only reports on memory use, stale registry entries and broken shortcuts.

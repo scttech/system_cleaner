@@ -25,6 +25,8 @@ pub(crate) struct Walker<'a> {
     pub skip_dirs: HashSet<String>,
     /// Also skip every folder whose name starts with a dot.
     pub skip_dot_dirs: bool,
+    /// Skip folders that hold a `.git` folder (a project working copy).
+    pub skip_repositories: bool,
     pub ignore: Option<GlobSet>,
     /// Lowercase file name endings such as `.dll` that are ignored.
     pub ignore_endings: Vec<String>,
@@ -93,6 +95,9 @@ impl Walker<'_> {
         if (self.skip_dot_dirs && name.starts_with('.'))
             || self.skip_dirs.contains(&name.to_lowercase())
         {
+            return false;
+        }
+        if self.skip_repositories && fs::symlink_metadata(path.join(".git")).is_ok() {
             return false;
         }
         // A protected location (system folders, credentials) is never searched.

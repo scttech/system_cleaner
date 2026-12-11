@@ -92,6 +92,7 @@ These really remove system files. Use a test machine or virtual machine you can 
 ### Startup and history
 - [ ] Turning a startup entry off and on works, and is reflected by the operating system's own startup settings after a restart.
 - [ ] History lists the change, and undo restores it.
+- [ ] Windows: an entry pointing at a deleted program offers **Remove…**; one whose program exists does not. After removing, it is gone from Task Manager's startup list, and undo in History brings it back.
 
 ### General
 - [ ] Settings survive a restart. An excluded folder is never cleaned.

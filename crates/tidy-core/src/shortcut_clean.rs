@@ -4,7 +4,7 @@
 //! on ones the person picked, and then only if each is
 //!
 //! * a `.lnk` file in one of their own shortcut folders (Desktop, Start Menu, Recent),
-//! * not in the Startup folder, because startup entries are never removed,
+//! * not in the Startup folder, because startup entries are handled by [`crate::startup`],
 //! * still broken at the moment of removal.
 //!
 //! Everything goes through [`safety::authorize`] and is moved to the Trash, never deleted.

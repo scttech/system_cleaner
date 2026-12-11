@@ -1,7 +1,8 @@
 //! Startup manager: list what runs at login and turn entries off and on.
 //!
-//! **Disable and enable only.** [`StartupBackend`] has no delete method, so nothing in
-//! Tidy can remove a startup entry. Disabling is always reversible and, where the OS has
+//! **Disable and enable, with one exception.** [`StartupBackend`] has no delete method. The
+//! only way to remove an entry is [`remove`], for one whose program no longer exists,
+//! and it can be undone. Disabling is always reversible and, where the OS has
 //! a native "disabled" flag (Windows `StartupApproved`, XDG `Hidden=true`), uses it, so
 //! the OS's own settings screens show the same state. Machine-wide entries that would
 //! need administrator rights are listed but reported as read-only.
@@ -12,8 +13,13 @@ mod approved;
 pub mod autostart;
 #[cfg(any(target_os = "macos", test))]
 pub mod launchd;
+mod remove;
 #[cfg(windows)]
 mod windows;
+
+pub use remove::{
+    can_remove, remove, restore, starts_nothing, RemovableStartup, RemoveError, Saved,
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -70,11 +76,13 @@ pub enum StartupError {
     InvalidId(String),
     #[error("startup entries are not supported on this system")]
     Unsupported,
+    #[error("'{0}' has changed, so it was left alone")]
+    Changed(String),
     #[error("{0}")]
     Io(#[from] std::io::Error),
 }
 
-/// Lists and toggles startup entries. There is deliberately no `delete`.
+/// Lists and toggles startup entries. There is deliberately no `delete`; see [`remove`].
 pub trait StartupBackend {
     fn list(&self) -> Result<Vec<StartupEntry>, StartupError>;
     fn set_enabled(&self, id: &str, enabled: bool) -> Result<(), StartupError>;
@@ -95,6 +103,18 @@ pub fn backend() -> Option<Box<dyn StartupBackend>> {
         Some(Box::new(windows::WindowsBackend::new()))
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    {
+        None
+    }
+}
+
+/// The backend that can remove dead entries, where there is one.
+pub fn remover() -> Option<Box<dyn RemovableStartup>> {
+    #[cfg(windows)]
+    {
+        Some(Box::new(windows::WindowsBackend::new()))
+    }
+    #[cfg(not(windows))]
     {
         None
     }

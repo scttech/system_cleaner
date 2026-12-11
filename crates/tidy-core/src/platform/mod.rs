@@ -38,6 +38,13 @@ pub(crate) use os::is_lock_error;
 /// Roots of the fixed drives (`C:\`, `D:\`, ...). Only Windows has drive letters.
 #[cfg(target_os = "windows")]
 pub(crate) use os::local_drives;
+/// Which processes own a visible window. Only Windows can say; elsewhere it is `None`.
+#[cfg(target_os = "windows")]
+pub(crate) use os::visible_window_pids;
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn visible_window_pids() -> Option<std::collections::HashSet<u32>> {
+    None
+}
 /// Makes separators uniform for paths assembled from "a/b" strings (a no-op off Windows).
 pub(crate) use os::normalize_separators;
 /// Lossless conversion of an OS string to code units (UTF-16 units on Windows, bytes on Unix).

@@ -445,8 +445,15 @@ pub fn render_startup(
         if let Some(name) = programs.by_entry.get(&e.id) {
             let _ = writeln!(out, "      installed as: {name}");
         }
-        if programs.missing.contains(&e.id) {
-            let _ = writeln!(out, "      the program it starts is no longer there");
+        let gone = if tidy_core::startup::starts_nothing(&e.command) {
+            "it has no command, so it starts nothing"
+        } else {
+            "the program it starts is no longer there"
+        };
+        if programs.removable.contains(&e.id) {
+            let _ = writeln!(out, "      {gone} (`tidy startup remove` can remove it)");
+        } else if programs.missing.contains(&e.id) {
+            let _ = writeln!(out, "      {gone}");
         }
     }
     if !programs.several_versions.is_empty() {
@@ -482,7 +489,7 @@ pub fn render_startup(
     }
     let _ = writeln!(
         out,
-        "\nDisable with `tidy startup disable <id>`; undo with `tidy startup enable <id>`. Tidy never deletes entries."
+        "\nDisable with `tidy startup disable <id>`; undo with `tidy startup enable <id>`. Only entries whose program is gone can be removed."
     );
     out
 }

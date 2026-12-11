@@ -592,3 +592,25 @@ fn large_tree_benchmark() {
     let r = run(&opts(&f));
     println!("{} groups in {:?}", r.groups.len(), t.elapsed());
 }
+
+#[test]
+fn folders_inside_a_git_repository_are_skipped_unless_chosen_or_asked_for() {
+    let f = fx();
+    // Like `git/Quarkus`: the repository folder holds two projects with the same jar.
+    put(&f.root.join("repo/.git/HEAD"), b"ref");
+    put(&f.root.join("repo/a/target/lib/x.jar"), b"same bytes");
+    put(&f.root.join("repo/b/target/lib/x.jar"), b"same bytes");
+    assert!(run(&opts(&f)).groups.is_empty());
+
+    let chosen = DupeOptions {
+        min_size: 1,
+        ..DupeOptions::new(vec![f.root.join("repo")])
+    };
+    assert_eq!(run(&chosen).groups.len(), 1, "a chosen folder is searched");
+
+    let everything = DupeOptions {
+        skip_repositories: false,
+        ..opts(&f)
+    };
+    assert_eq!(run(&everything).groups.len(), 1);
+}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { SvelteSet } from "svelte/reactivity";
-  import { shortcuts, findShortcuts, removeShortcuts } from "./store.svelte";
+  import { shortcuts, findShortcuts, removeShortcuts, reveal, revealLabel } from "./store.svelte";
+  import { api } from "./api";
   import { pathText } from "./format";
   import type { ShortcutLocation } from "./types";
   import Modal from "./Modal.svelte";
@@ -75,7 +76,9 @@
             <span class="grow">
               <span class="mono">{pathText(broken[i].shortcut)}</span><br />
               <span class="small muted">Points to {broken[i].target}</span>
-              {#if !broken[i].removable}<br /><span class="small muted">Tidy can't remove this one: it is shared by all users, or runs at startup.</span>{/if}
+              {#if !broken[i].removable}<br /><span class="small muted">Tidy can't remove this one: it is shared by all users, or runs at startup.</span>
+                <br /><button class="link small" aria-label="{revealLabel()}: {pathText(broken[i].shortcut)}" onclick={(e) => { e.preventDefault(); reveal(() => api.revealShortcut(i)); }}>{revealLabel()}</button>
+                <span class="small muted">Delete it there; Windows asks for administrator permission if needed.</span>{/if}
             </span>
           </label>
         {/each}

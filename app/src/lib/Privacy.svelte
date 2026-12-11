@@ -14,6 +14,9 @@
   let busy = $state(false);
   let confirm = $state(false);
   const picked = new SvelteSet<string>();
+  // Browsers that are running with no window, which Tidy can stop.
+  let background = $state<string[]>([]);
+  let stopping = $state<{ id: string; name: string } | null>(null);
 
   let browsers = $derived([...new Set(items?.map((i) => i.browser_name) ?? [])]);
   let chosen = $derived(items?.filter((i) => picked.has(i.id) && !i.running) ?? []);
@@ -22,6 +25,7 @@
   async function load() {
     try {
       items = await api.findPrivacy();
+      background = await api.backgroundBrowsers().catch(() => []);
     } catch (e) {
       items = [];
       fail(e);
@@ -35,6 +39,19 @@
   function toggle(id: string, on: boolean) {
     if (on) picked.add(id);
     else picked.delete(id);
+  }
+  async function stop() {
+    const target = stopping;
+    stopping = null;
+    if (!target) return;
+    busy = true;
+    try {
+      await api.stopBrowser(target.id);
+    } catch (e) {
+      fail(e);
+    }
+    await load();
+    busy = false;
   }
   async function go(dry: boolean) {
     confirm = false;
@@ -73,7 +90,10 @@
     <section class="card">
       <h2 style="margin-top:0">{name}</h2>
       {#if mine[0].running}
-        <p class="small warn">{name} is open. Close it, then press Check again.{mine[0].browser === "edge" ? " Edge can keep running after its windows are closed; if so, end it in Task Manager." : ""}</p>
+        <p class="small warn">{name} is open. Close it, then press Check again.{mine[0].browser === "edge" ? " Edge can keep running with no window after you close it (background mode). End “Microsoft Edge” in Task Manager, or turn off “Continue running background extensions and apps when Microsoft Edge is closed” and “Startup boost” in Edge’s settings, under System and performance." : ""}</p>
+        {#if background.includes(mine[0].browser)}
+          <p class="small">{name} has no window open, so nothing can be lost. <button class="link" disabled={busy} onclick={() => (stopping = { id: mine[0].browser, name })}>Stop {name}…</button></p>
+        {/if}
       {/if}
       {#each mine as i (i.id)}
         <label class="item">
@@ -93,6 +113,14 @@
     <button class="btn primary" disabled={chosen.length === 0 || busy} onclick={() => (confirm = true)}>Clear selected…</button>
   </div>
 {/if}
+
+<Modal open={stopping !== null} title="Stop {stopping?.name}?" onclose={() => (stopping = null)}>
+  <p>{stopping?.name} is running in the background with no window open. Tidy will end it so its cookie and history files are free to clear. You will not lose any open tabs. It starts again the next time you open it.</p>
+  {#snippet actions()}
+    <button class="btn" onclick={() => (stopping = null)}>Cancel</button>
+    <button class="btn danger" onclick={stop}>Stop {stopping?.name}</button>
+  {/snippet}
+</Modal>
 
 <Modal open={confirm} title="Clear the selected data?" onclose={() => (confirm = false)}>
   <ul>

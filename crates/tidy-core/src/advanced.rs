@@ -22,6 +22,8 @@ pub struct AdvancedRules {
     pub dupe_skip_folders: Vec<String>,
     /// Let the duplicate finder look inside folders whose name starts with a dot.
     pub dupe_search_dot_folders: bool,
+    /// Let the duplicate finder look inside git project folders.
+    pub dupe_search_repositories: bool,
     /// File extensions the duplicate finder ignores, without the dot.
     pub dupe_ignore_types: Vec<String>,
     /// Ids of Safe categories that should not be ticked after a scan.
@@ -37,6 +39,7 @@ impl Default for AdvancedRules {
         Self {
             dupe_skip_folders: Vec::new(),
             dupe_search_dot_folders: false,
+            dupe_search_repositories: false,
             dupe_ignore_types: Vec::new(),
             unticked: BTreeSet::new(),
             trash_instead: BTreeSet::new(),
@@ -94,6 +97,7 @@ impl AdvancedRules {
             .skip_dir_names
             .extend(self.dupe_skip_folders.iter().cloned());
         options.skip_dot_dirs = !self.dupe_search_dot_folders;
+        options.skip_repositories = !self.dupe_search_repositories;
         options.ignore_extensions = self.dupe_ignore_types.clone();
     }
 }
@@ -119,6 +123,7 @@ mod tests {
         rules.apply_to_dupes(&mut changed);
         assert_eq!(changed.skip_dir_names, plain.skip_dir_names);
         assert!(changed.skip_dot_dirs);
+        assert!(changed.skip_repositories);
         assert!(changed.ignore_extensions.is_empty());
     }
 

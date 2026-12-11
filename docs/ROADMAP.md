@@ -70,7 +70,7 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
 - [x] Windows: HKCU/HKLM `Run` and the Startup folders (user and common) are listed; HKLM and common entries are read-only. Disable/enable writes only the per-user `StartupApproved` value (the flag Task Manager uses) and never touches the `Run` values or files. Not done: `RunOnce`, scheduled tasks
 - [x] macOS: `~/Library/LaunchAgents` (disable renames `x.plist` to `x.plist.disabled`, never overwrites; `launchctl` is not used because it cannot be tested here). Not done: login items; compile-checked only, never run on a Mac
 - [x] Linux: `~/.config/autostart/*.desktop` (`Hidden=true`); machine-wide entries from `XDG_CONFIG_DIRS` are disabled with a user-level override and the system file is never edited. Not done: systemd `--user` units
-- [x] **Disable/enable only. Never delete entries.** The `StartupBackend` trait has no delete method; ids are validated so they cannot name a path outside the startup folder; every change (and refusal) is audited
+- [x] **Disable/enable only.** The `StartupBackend` trait has no delete method; ids are validated so they cannot name a path outside the startup folder; every change (and refusal) is audited. Added later: removing a current-user entry whose program is gone (`tidy startup remove`, Windows), backed up and undoable
 - [x] CLI: `tidy startup list [--json]`, `tidy startup disable <id>`, `tidy startup enable <id>`
 
 - [x] Confirmation: `startup disable|enable` are previews unless `--yes` is given, and ask for a typed `yes` in a terminal. Every change is saved in the change journal; `tidy history` lists changes and `tidy undo <id> [--yes]` reverses one only if the entry is still exactly as Tidy left it
