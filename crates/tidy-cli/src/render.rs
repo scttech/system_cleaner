@@ -445,6 +445,9 @@ pub fn render_startup(
         if let Some(name) = programs.by_entry.get(&e.id) {
             let _ = writeln!(out, "      installed as: {name}");
         }
+        if programs.missing.contains(&e.id) {
+            let _ = writeln!(out, "      the program it starts is no longer there");
+        }
     }
     if !programs.several_versions.is_empty() {
         let _ = writeln!(out, "\nInstalled in more than one version:");
@@ -460,6 +463,22 @@ pub fn render_startup(
             }
             let _ = writeln!(out);
         }
+    }
+    if !programs.leftovers.is_empty() {
+        let _ = writeln!(out, "\nLeft behind by uninstalled programs:");
+        for l in &programs.leftovers {
+            let _ = writeln!(
+                out,
+                "  {} ({})\n    {}",
+                l.name,
+                human_bytes(l.bytes),
+                l.folder
+            );
+            if let Some(data) = &l.data_folder {
+                let _ = writeln!(out, "    settings and data, which you may want: {data}");
+            }
+        }
+        let _ = writeln!(out, "Preview removing them with `tidy leftovers clean`.");
     }
     let _ = writeln!(
         out,

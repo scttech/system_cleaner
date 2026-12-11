@@ -21,6 +21,7 @@ use tidy_core::datadir::DataDir;
 use tidy_core::dupes::{self, DupeExecutor, DupeOptions, DupeResult};
 use tidy_core::insights;
 use tidy_core::journal::Change;
+use tidy_core::leftover_clean;
 use tidy_core::oldfiles::{self, OldOptions, OldResult, RemoveOptions};
 use tidy_core::plan::{CleanPlan, CleanReport, DeleteMode, PlanItem, ScanResult, PLAN_VERSION};
 use tidy_core::preview::{self, Preview};
@@ -817,10 +818,12 @@ async fn save_schedule(
                 return Err(format!("To send email, fill in {what}."));
             }
         }
-        if let Some(p) = password.filter(|p| !p.is_empty()) {
-            Keychain.set(&next.email, &p).map_err(err)?;
-        } else if next.email.enabled && Keychain.get(&next.email).map_err(err)?.is_none() {
-            return Err("To send email, enter the password for your mail account.".into());
+        if next.email.signs_in() {
+            if let Some(p) = password.filter(|p| !p.is_empty()) {
+                Keychain.set(&next.email, &p).map_err(err)?;
+            } else if next.email.enabled && Keychain.get(&next.email).map_err(err)?.is_none() {
+                return Err("To send email, enter the password for your mail account.".into());
+            }
         }
         // Nothing to tell the system if there was no schedule and there still is none.
         let off = schedule::Frequency::Off;
@@ -876,6 +879,60 @@ async fn startup_programs() -> Res<insights::programs::ProgramReport> {
     tauri::async_runtime::spawn_blocking(move || insights::programs::report(&entries))
         .await
         .map_err(err)
+}
+
+/// Shows a folder an uninstalled program left behind. It is looked up again by name, so the
+/// UI never says which path to open.
+#[tauri::command]
+async fn reveal_leftover(name: String) -> Res<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let installed = insights::programs::installed();
+        let found = insights::leftovers::on_this_computer(&installed)
+            .into_iter()
+            .find(|l| l.name == name)
+            .ok_or("that folder is no longer there")?;
+        reveal(std::path::Path::new(&found.folder))
+    })
+    .await
+    .map_err(err)?
+}
+
+/// Moves one leftover folder to the Recycle Bin. Like [`reveal_leftover`], it is looked up
+/// by name.
+#[tauri::command]
+async fn remove_leftover(s: State<'_, Shared>, name: String) -> Res<CleanReport> {
+    let cfg = s.settings().load();
+    let audit = AuditLog::open_default().map_err(err)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let programs_dir = insights::leftovers::programs_dir()
+            .ok_or("leftover folders are only cleaned on Windows")?;
+        let installed = insights::programs::installed();
+        let found = insights::leftovers::on_this_computer(&installed)
+            .into_iter()
+            .find(|l| l.name == name)
+            .ok_or("that folder is no longer there")?;
+        let folder = PathBuf::from(found.folder);
+        if cfg.is_excluded(&folder) {
+            return Err("You have excluded that folder in Settings.".into());
+        }
+        let mut policy = Policy::for_selected_roots();
+        for e in &cfg.exclusions {
+            policy.add_tree(&e.0);
+        }
+        leftover_clean::remove(
+            &[folder],
+            &programs_dir,
+            &installed,
+            &policy,
+            &OsDisposer,
+            &audit,
+            false,
+            &tidy_core::scan::CancelToken::new(),
+        )
+        .map_err(err)
+    })
+    .await
+    .map_err(err)?
 }
 
 /// Opens the system's own list of installed programs. Tidy does not uninstall anything.
@@ -1017,6 +1074,8 @@ pub fn run() {
             set_startup,
             startup_programs,
             open_installed_apps,
+            reveal_leftover,
+            remove_leftover,
             cleanup_summary,
             history,
             undo_change,

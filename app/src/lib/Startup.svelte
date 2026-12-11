@@ -1,13 +1,15 @@
 <script lang="ts">
   import { fail } from "./store.svelte";
   import { api } from "./api";
-  import type { ProgramReport, StartupEntry } from "./types";
+  import { humanBytes } from "./format";
+  import type { CleanReport, Leftover, ProgramReport, StartupEntry } from "./types";
   import Modal from "./Modal.svelte";
+  import ReportView from "./ReportView.svelte";
 
   let entries = $state<StartupEntry[] | null>(null);
   let pending = $state<{ entry: StartupEntry; enable: boolean } | null>(null);
   let message = $state("");
-  let programs = $state<ProgramReport>({ by_entry: {}, several_versions: [] });
+  let programs = $state<ProgramReport>({ by_entry: {}, several_versions: [], missing: [], leftovers: [] });
   /** The program the person wants to uninstall. */
   let uninstall = $state<string | null>(null);
   let copied = $state(false);
@@ -33,6 +35,30 @@
       () => true,
       () => false,
     );
+  }
+
+  async function show(name: string) {
+    try {
+      await api.revealLeftover(name);
+    } catch (e) {
+      fail(e);
+    }
+  }
+
+  /** The leftover folder the person is being asked about. */
+  let removing = $state<Leftover | null>(null);
+  let removed = $state<CleanReport | null>(null);
+  async function remove() {
+    if (!removing) return;
+    const { name } = removing;
+    removing = null;
+    removed = null;
+    try {
+      removed = await api.removeLeftover(name);
+    } catch (e) {
+      fail(e);
+    }
+    await load();
   }
 
   async function load() {
@@ -86,6 +112,30 @@
   </section>
 {/if}
 
+{#if removed}
+  <ReportView report={removed} />
+{/if}
+
+{#if programs.leftovers.length}
+  <section class="card">
+    <h2 style="margin-top:0">Left behind by uninstalled programs</h2>
+    <p class="small muted">These programs were uninstalled, but their uninstaller did not remove everything. You can move these folders to the Recycle Bin. Folders holding your settings and data are left where they are.</p>
+    <ul>
+      {#each programs.leftovers as l (l.folder)}
+        <li>
+          <strong>{l.name}</strong> <span class="muted small">{humanBytes(l.bytes)}</span>
+          · <button class="link small" aria-label="Show the folder left by {l.name}" onclick={() => show(l.name)}>Show in Explorer</button>
+          · <button class="link small" aria-label="Move the folder left by {l.name} to the Recycle Bin" onclick={() => (removing = l)}>Move to Recycle Bin…</button>
+          <div class="mono muted">{l.folder}</div>
+          {#if l.data_folder}
+            <div class="small warn">Settings and data are still in <span class="mono">{l.data_folder}</span>. Keep it if you might use this program again.</div>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  </section>
+{/if}
+
 {#if entries === null}
   <p>Loading…</p>
 {:else if entries.length === 0}
@@ -101,6 +151,9 @@
             <strong>{e.name}</strong>
             {#if e.scope === "machine"}<span class="badge neutral">All users</span>{/if}
             <div class="mono muted">{e.command || "(unknown)"}</div>
+            {#if programs.missing.includes(e.id)}
+              <div class="small warn">The program this starts is no longer there{e.can_toggle && e.enabled ? ", so you can safely turn it off" : ""}.</div>
+            {/if}
             {#if programs.by_entry[e.id]}
               {@const name = programs.by_entry[e.id]}
               <div class="small muted">
@@ -134,6 +187,18 @@
   {#snippet actions()}
     <button class="btn" onclick={() => (pending = null)}>Cancel</button>
     <button class="btn primary" onclick={apply}>{pending?.enable ? "Turn on" : "Turn off"}</button>
+  {/snippet}
+</Modal>
+
+<Modal open={removing !== null} title="Move to the Recycle Bin?" onclose={() => (removing = null)}>
+  {#if removing}
+    <p>This folder left by <strong>{removing.name}</strong> ({humanBytes(removing.bytes)}) will be moved to the Recycle Bin:</p>
+    <p class="mono">{removing.folder}</p>
+    {#if removing.data_folder}<p class="small muted">Your settings and data in <span class="mono">{removing.data_folder}</span> stay where they are.</p>{/if}
+  {/if}
+  {#snippet actions()}
+    <button class="btn" onclick={() => (removing = null)}>Cancel</button>
+    <button class="btn primary" onclick={remove}>Move to Recycle Bin</button>
   {/snippet}
 </Modal>
 

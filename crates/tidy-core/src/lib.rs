@@ -9,6 +9,7 @@ pub mod dupes;
 pub mod insights;
 pub mod inuse;
 pub mod journal;
+pub mod leftover_clean;
 pub mod oldfiles;
 pub mod plan;
 mod platform;

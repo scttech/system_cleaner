@@ -131,9 +131,18 @@ export interface InstalledVersion {
   version: string;
   files_missing: boolean;
 }
+export interface Leftover {
+  name: string;
+  folder: string;
+  bytes: number;
+  data_folder: string | null;
+}
 export interface ProgramReport {
   by_entry: Record<string, string>;
   several_versions: InstalledVersion[][];
+  /** Ids of startup entries whose program is no longer there. */
+  missing: string[];
+  leftovers: Leftover[];
 }
 export interface UpdateSupport {
   problem: string | null;
@@ -144,11 +153,12 @@ export interface AvailableUpdate {
   notes: string | null;
 }
 export type Frequency = "off" | "daily" | "weekly" | "monthly";
+export type Encryption = "none" | "tls" | "start_tls" | "auto";
 export interface EmailSettings {
   enabled: boolean;
   host: string;
   port: number;
-  encryption: "tls" | "start_tls";
+  encryption: Encryption;
   username: string;
   from: string;
   to: string;

@@ -58,6 +58,8 @@ export const api = {
     invoke<T.CleanReport>("remove_shortcuts", { indices, dryRun }),
   startupPrograms: () => invoke<T.ProgramReport>("startup_programs"),
   openInstalledApps: () => invoke<void>("open_installed_apps"),
+  revealLeftover: (name: string) => invoke<void>("reveal_leftover", { name }),
+  removeLeftover: (name: string) => invoke<T.CleanReport>("remove_leftover", { name }),
   listStartup: () => invoke<T.StartupEntry[]>("list_startup"),
   setStartup: (id: string, enabled: boolean) => invoke<void>("set_startup", { id, enabled }),
   cleanupSummary: () => invoke<T.Summary>("cleanup_summary"),

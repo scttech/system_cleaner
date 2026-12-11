@@ -41,6 +41,10 @@ pub enum Encryption {
     Tls,
     /// Starts plain and must switch to encryption (usually port 587).
     StartTls,
+    /// Whichever of the two above suits the port. Always encrypted.
+    Auto,
+    /// Nothing is encrypted. Only ever used because the person chose it.
+    None,
 }
 
 /// Where to send reports. The password is *not* here: it lives in the system keychain.
@@ -86,13 +90,19 @@ impl EmailSettings {
         }
     }
 
+    /// Whether to give the server a user name and password. Only an unencrypted server,
+    /// typically one on the local network, may be used without them.
+    pub fn signs_in(&self) -> bool {
+        self.encryption != Encryption::None || !self.username.is_empty()
+    }
+
     /// What still needs filling in before mail can be sent.
     pub fn missing(&self) -> Option<&'static str> {
         if self.host.is_empty() {
             Some("the mail server")
         } else if self.port == 0 {
             Some("the port")
-        } else if self.username.is_empty() {
+        } else if self.signs_in() && self.username.is_empty() {
             Some("the user name")
         } else if !self.from.contains('@') {
             Some("the address to send from")

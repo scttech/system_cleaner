@@ -1,6 +1,6 @@
 //! Which installed program a startup entry belongs to, so a person can find it and
-//! uninstall it with the system's own tools, and which programs are installed in more than
-//! one version.
+//! uninstall it with the system's own tools, which programs are installed in more than
+//! one version, and what uninstalled ones left behind.
 //!
 //! Read-only. Tidy never uninstalls anything and never runs an uninstaller.
 
@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::insights::definitely_missing;
+use crate::insights::leftovers::{self, Leftover};
 use crate::insights::registry::expand_vars;
 use crate::startup::StartupEntry;
 
@@ -39,6 +40,10 @@ pub struct ProgramReport {
     pub by_entry: BTreeMap<String, String>,
     /// Programs installed in more than one version, newest first in each.
     pub several_versions: Vec<Vec<Installed>>,
+    /// Ids of startup entries whose program is no longer there.
+    pub missing: Vec<String>,
+    /// Folders that uninstalled programs did not remove.
+    pub leftovers: Vec<Leftover>,
 }
 
 /// Folder names that hold many programs, so being inside one says nothing about which.
@@ -97,6 +102,12 @@ pub fn report(entries: &[StartupEntry]) -> ProgramReport {
     ProgramReport {
         by_entry: match_entries(entries, &programs),
         several_versions: several_versions(&programs),
+        missing: entries
+            .iter()
+            .filter(|e| leftovers::runs_nothing(&e.command))
+            .map(|e| e.id.clone())
+            .collect(),
+        leftovers: leftovers::on_this_computer(&programs),
     }
 }
 

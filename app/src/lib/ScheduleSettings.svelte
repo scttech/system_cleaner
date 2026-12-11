@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { app } from "./store.svelte";
   import { api } from "./api";
-  import type { ScheduleSettings } from "./types";
+  import type { Encryption, ScheduleSettings } from "./types";
 
   const SIZES = [
     { label: "Always", bytes: 0 },
@@ -62,9 +62,13 @@
       return "The password was removed and email reports are off.";
     });
 
-  function setEncryption(v: "tls" | "start_tls") {
-    // Follow the usual port unless a different one was typed.
-    if (draft.email.port === 465 || draft.email.port === 587) draft.email.port = v === "tls" ? 465 : 587;
+  const USUAL_PORT: Record<Encryption, number> = { none: 25, tls: 465, start_tls: 587, auto: 587 };
+  function setEncryption(v: Encryption) {
+    // Follow the usual port unless a different one was typed. Auto works with either
+    // encrypted port, so it keeps one of those.
+    const port = draft.email.port;
+    const usual = Object.values(USUAL_PORT).includes(port);
+    if (usual && !(v === "auto" && port !== 25)) draft.email.port = USUAL_PORT[v];
     draft.email.encryption = v;
   }
 </script>
@@ -93,17 +97,19 @@
   <label class="row"><input type="checkbox" bind:checked={draft.email.enabled} /> Email me what each scheduled scan finds</label>
 
   {#if draft.email.enabled}
-    <p class="small muted">The email lists categories and sizes, never file names. It is sent through your own mail account over an encrypted connection. Gmail and many other providers need an "app password" here, not your normal one.</p>
+    <p class="small muted">The email lists categories and sizes, never file names. It is sent through your own mail account. Gmail and many other providers need an "app password" here, not your normal one.</p>
     <div class="fields">
       <label>Mail server <input type="text" bind:value={draft.email.host} placeholder="smtp.gmail.com" autocomplete="off" spellcheck="false" /></label>
       <label>Encryption
-        <select value={draft.email.encryption} onchange={(e) => setEncryption(e.currentTarget.value as "tls" | "start_tls")}>
-          <option value="tls">TLS</option>
+        <select value={draft.email.encryption} onchange={(e) => setEncryption(e.currentTarget.value as Encryption)}>
+          <option value="none">None</option>
+          <option value="tls">SSL/TLS</option>
           <option value="start_tls">STARTTLS</option>
+          <option value="auto">Auto</option>
         </select>
       </label>
       <label>Port <input type="number" min="1" max="65535" bind:value={draft.email.port} /></label>
-      <label>User name <input type="text" bind:value={draft.email.username} placeholder="you@example.com" autocomplete="off" spellcheck="false" /></label>
+      <label>User name <input type="text" bind:value={draft.email.username} placeholder={draft.email.encryption === "none" ? "Leave empty if not needed" : "you@example.com"} autocomplete="off" spellcheck="false" /></label>
       <label>Password <input type="password" bind:value={password} placeholder={hasPassword ? "Saved (type to replace)" : ""} autocomplete="new-password" /></label>
       <label>Send to <input type="email" bind:value={draft.email.to} placeholder="you@example.com" /></label>
       <label>Send from <input type="email" bind:value={draft.email.from} placeholder="Same as user name" /></label>
@@ -113,6 +119,9 @@
         </select>
       </label>
     </div>
+    {#if draft.email.encryption === "none"}
+      <p class="small warn" role="alert">Without encryption, anyone on the network between you and the mail server can read your password and the report. Only use this for a server you trust on your own network.</p>
+    {/if}
     <p class="small muted">The password is kept in your system's keychain, not in a Tidy file.</p>
   {/if}
 

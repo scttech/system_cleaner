@@ -4,6 +4,7 @@
 //! processes or "free RAM"; these reports exist to show what is actually there, and what
 //! it does and does not mean for speed.
 
+pub mod leftovers;
 pub mod memory;
 pub mod programs;
 pub mod registry;

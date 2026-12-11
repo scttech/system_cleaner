@@ -110,11 +110,22 @@ Yes, if you give it a mail account to send with. Turn on **Email me what each sc
 
 | Provider | Server | Encryption and port |
 |---|---|---|
-| Gmail | `smtp.gmail.com` | TLS, 465 |
+| Gmail | `smtp.gmail.com` | SSL/TLS, 465 |
 | iCloud | `smtp.mail.me.com` | STARTTLS, 587 |
-| Yahoo | `smtp.mail.yahoo.com` | TLS, 465 |
+| Yahoo | `smtp.mail.yahoo.com` | SSL/TLS, 465 |
+
+The encryption choices are **SSL/TLS**, **STARTTLS**, **Auto** (SSL/TLS on port 465, otherwise STARTTLS) and **None**. None is for a mail server on your own network that does not support encryption; your password and the report can be read by others on the way, and the user name can be left empty if the server does not ask you to sign in.
 
 Most providers need an **app password**, created in your account's security settings, instead of your normal password. Some, including many Outlook.com and work accounts, no longer allow signing in with a password at all; Tidy cannot send through those.
+
+## I uninstalled a program, but some of it is still there
+
+Uninstallers do not always remove everything. On Windows, the **Startup** screen (and `tidy startup list`) points out:
+
+- **Startup entries whose program is gone.** You can turn them off.
+- **Folders left behind.** You can look inside each one, and move it to the Recycle Bin if you choose (`tidy leftovers clean` previews this; add `--yes` to do it). If the program also kept settings or data somewhere, that folder is named too. Tidy never removes it, because it may hold work you want.
+
+Folders are only listed when the uninstaller left a clear marker saying the program was removed, which apps installed with Squirrel (Slack, Postman and many others) do. Tidy does not guess from folder names, so other leftovers will not appear.
 
 ## Can it uninstall a program I do not use?
 

@@ -1,6 +1,7 @@
 mod age;
 mod changes_cmd;
 mod dupes_cmd;
+mod leftovers_cmd;
 mod old_cmd;
 mod render;
 mod shortcuts_cmd;
@@ -158,6 +159,9 @@ enum Command {
     /// Find shortcuts that point nowhere, and remove them if you want (Windows).
     #[command(subcommand)]
     Shortcuts(ShortcutsCmd),
+    /// Find folders uninstalled programs left behind, and remove them if you want (Windows).
+    #[command(subcommand)]
+    Leftovers(LeftoversCmd),
     /// Show how much has been cleaned up so far. Read-only.
     Summary {
         /// Print as JSON.
@@ -204,6 +208,21 @@ enum Command {
         /// Do not send email, even if it is turned on.
         #[arg(long)]
         no_email: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum LeftoversCmd {
+    /// Show leftover folders. Read-only.
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Move them to the Recycle Bin. Without --yes this is a preview.
+    Clean {
+        /// Actually move them.
+        #[arg(long)]
+        yes: bool,
     },
 }
 
@@ -400,6 +419,8 @@ fn main() -> Result<ExitCode> {
         }
         Command::Shortcuts(ShortcutsCmd::List { json }) => shortcuts_cmd::cmd_list(json),
         Command::Shortcuts(ShortcutsCmd::Clean { yes }) => shortcuts_cmd::cmd_clean(yes),
+        Command::Leftovers(LeftoversCmd::List { json }) => leftovers_cmd::cmd_list(json),
+        Command::Leftovers(LeftoversCmd::Clean { yes }) => leftovers_cmd::cmd_clean(yes),
         Command::Summary { json } => changes_cmd::cmd_summary(json),
         Command::History { json } => changes_cmd::cmd_history(json),
         Command::Old {

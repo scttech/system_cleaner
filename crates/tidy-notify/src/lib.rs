@@ -1,8 +1,8 @@
 //! Runs a scheduled scan and, if the person has turned it on, emails them what it found.
 //!
 //! This is the only part of Tidy that uses the network, and it only talks to the mail
-//! server the person typed in. The connection is always encrypted. The password is kept in
-//! the system keychain, never in a Tidy file.
+//! server the person typed in. The connection is encrypted unless they chose "None". The
+//! password is kept in the system keychain, never in a Tidy file.
 //!
 //! A scheduled run only scans: nothing in this crate can remove anything.
 
@@ -57,6 +57,7 @@ fn send(
         return Err(NotifyError::Missing(what));
     }
     let password = match typed.filter(|p| !p.is_empty()) {
+        _ if !email.signs_in() => String::new(),
         Some(p) => p.to_string(),
         None => passwords.get(email)?.ok_or(NotifyError::NoPassword)?,
     };
