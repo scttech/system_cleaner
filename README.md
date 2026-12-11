@@ -29,6 +29,7 @@ Commercial "PC optimizer" suites inflate their findings ("37,742 issues!") to up
 8. **Opt-in registry cleanup (Windows):** a narrow set of the current user's stale entries, backed up first and undoable. CLI only for now.
 9. **Old files finder:** large files that have not changed in months or years. You pick what goes to the Trash.
 10. **Scheduled scans:** daily, weekly or monthly, with an optional email report sent through your own mail account. A scheduled scan never cleans anything.
+11. **System cleanup (Windows and Linux, off by default):** frees space that needs administrator rights, by running your system's own cleanup tools.
 
 ## Download and install
 
@@ -119,7 +120,7 @@ Installers you build yourself are not code-signed either. To get the hash of one
 - **Dry-run by default.** Scan, review, then clean.
 - **Allow-list, not block-list.** Only explicitly defined paths are ever candidates.
 - **Reversible where possible.** Trash instead of permanent delete for anything that is not pure cache.
-- **User-level only (v1).** No admin/root.
+- **No admin rights by default.** Only the opt-in system cleanup asks for them, and only to run your system's own tools.
 - **Honest reporting.** Real numbers, no fear marketing.
 - **Audit log** of every action.
 

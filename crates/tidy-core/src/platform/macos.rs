@@ -4,6 +4,7 @@ use crate::inuse::InUse;
 
 use crate::plan::{DeleteMode, Risk};
 use crate::schedule::{Frequency, SCAN_ARG};
+use crate::system_clean::{Exit, Task};
 use crate::targets::devtools::{cargo_dirs, dev_targets, jetbrains_roots, DevLayout};
 use crate::targets::{browser_cache_target, chromium_roots, firefox_roots, Locations, Target, DAY};
 
@@ -130,6 +131,15 @@ pub(crate) fn remove_schedule() -> std::io::Result<()> {
         launchctl("unload", &path)?;
     }
     Ok(())
+}
+
+/// None: macOS protects most system files itself, and there is little to gain.
+pub(crate) fn system_tasks() -> Vec<Task> {
+    Vec::new()
+}
+
+pub(crate) fn run_elevated(_program: &Path, _args: &[String]) -> std::io::Result<Exit> {
+    Err(std::io::Error::other("not supported on macOS"))
 }
 
 pub(crate) fn targets(loc: &Locations) -> Vec<Target> {

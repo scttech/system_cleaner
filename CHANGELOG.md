@@ -43,9 +43,10 @@ You can check a download against `SHA256SUMS.txt`.
 - Read-only reports on memory use, stale registry entries and broken shortcuts.
 - Desktop app with light and dark themes, and a command-line tool (built from source).
 - Opt-in cleanup of stale registry entries on Windows, command line only, backed up and undoable.
+- Opt-in system cleanup on Windows and Linux, using the system's own tools with administrator permission.
 
 ### Known limitations
 
-- Cleaning that needs administrator rights is not supported.
+- System cleanup is not available on macOS.
 - On macOS, Tidy cannot tell whether a file is in use. Close other apps before cleaning.
 - The `.deb` package cannot update itself. New versions have to be downloaded by hand.

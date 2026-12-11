@@ -66,3 +66,5 @@ pub(crate) use os::InUseImpl;
 /// Answers "is this entry owned by the current user?" (always true on Windows, where
 /// per-user locations are already private to the user).
 pub(crate) use os::OwnerCheck;
+/// The system's own cleanup tools, and how to run one with administrator rights.
+pub(crate) use os::{run_elevated, system_tasks};

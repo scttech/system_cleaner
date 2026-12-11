@@ -10,6 +10,7 @@ mod state;
 mod update;
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
@@ -33,6 +34,7 @@ use tidy_core::settings::{self, Settings};
 use tidy_core::shortcut_clean::{self, ShortcutDirs};
 use tidy_core::startup::{self, StartupEntry};
 use tidy_core::summary::{self, Summary};
+use tidy_core::system_clean;
 use tidy_core::targets::{self, Locations};
 use tidy_core::undo::{self, UndoFailure, UndoSummary};
 use tidy_core::usage;
@@ -148,6 +150,7 @@ fn save_settings(s: State<'_, Shared>, settings: Settings) -> Res<()> {
 fn restore_advanced_defaults(s: State<'_, Shared>) -> Res<()> {
     let mut next = s.settings().load();
     let before = std::mem::take(&mut next.advanced);
+    next.system_cleanup = false;
     s.settings().save(&next).map_err(err)?;
     forget_stale_scan(&s, &before, &next.advanced);
     Ok(())
@@ -819,6 +822,42 @@ async fn clear_privacy(s: State<'_, Shared>, ids: Vec<String>, dry_run: bool) ->
     .map_err(err)?
 }
 
+// ---- System cleanup ------------------------------------------------------------------
+
+#[tauri::command]
+fn system_tasks() -> Vec<system_clean::Task> {
+    system_clean::available()
+}
+
+/// One at a time: two permission prompts at once would be easy to confuse.
+static SYSTEM_TASK_RUNNING: AtomicBool = AtomicBool::new(false);
+
+/// Runs one of the system's own cleanup tools as administrator. Only if the person has
+/// turned this on, and only by id: the UI cannot supply a command.
+#[tauri::command]
+async fn run_system_task(s: State<'_, Shared>, id: String) -> Res<system_clean::Outcome> {
+    if !s.settings().load().system_cleanup {
+        return Err("Turn on system cleanup in Settings first.".into());
+    }
+    let audit = AuditLog::open_default().map_err(err)?;
+    if SYSTEM_TASK_RUNNING.swap(true, Ordering::SeqCst) {
+        return Err("Wait for the current system cleanup to finish first.".into());
+    }
+    let done = tauri::async_runtime::spawn_blocking(move || {
+        system_clean::run(
+            &id,
+            &system_clean::available(),
+            &system_clean::OsElevator,
+            &audit,
+            false,
+        )
+        .map_err(err)
+    })
+    .await;
+    SYSTEM_TASK_RUNNING.store(false, Ordering::SeqCst);
+    done.map_err(err)?
+}
+
 // ---- Scheduled scans -----------------------------------------------------------------
 
 #[derive(Serialize)]
@@ -1081,6 +1120,8 @@ pub fn run() {
             get_settings,
             save_settings,
             restore_advanced_defaults,
+            system_tasks,
+            run_system_task,
             list_targets,
             data_location,
             move_data,

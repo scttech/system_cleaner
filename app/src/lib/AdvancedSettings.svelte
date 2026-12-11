@@ -88,6 +88,14 @@
       </label>
     </fieldset>
 
+    {#if app.info?.os !== "macos"}
+      <fieldset>
+        <legend>System cleanup</legend>
+        <label class="row"><input type="checkbox" checked={app.settings?.system_cleanup} onchange={(e) => updateSettings({ system_cleanup: e.currentTarget.checked })} /> Show cleanups that need administrator rights</label>
+        <p class="small muted">Adds a System cleanup screen. It uses your system's own tools, asks before each one, and what they remove cannot be recovered. Everything else in Tidy still works without administrator rights.</p>
+      </fieldset>
+    {/if}
+
     <button class="btn" onclick={() => (confirm = true)}>Restore defaults</button>
   </details>
 {/if}

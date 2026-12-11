@@ -72,6 +72,8 @@ pub struct Settings {
     pub schedule: ScheduleSettings,
     /// Ask for a newer version each time the app starts. Off unless turned on.
     pub check_updates: bool,
+    /// Offer the system cleanups that need administrator rights. Off unless turned on.
+    pub system_cleanup: bool,
 }
 
 /// Not derived: a settings file that lacks a field must get the *cautious* value (in-use
@@ -89,6 +91,7 @@ impl Default for Settings {
             advanced: AdvancedRules::default(),
             schedule: ScheduleSettings::default(),
             check_updates: false,
+            system_cleanup: false,
         }
     }
 }
@@ -194,6 +197,7 @@ mod tests {
         assert!(!s.disclaimer_accepted());
         assert!(!s.show_advanced);
         assert!(s.detect_in_use);
+        assert!(!s.system_cleanup);
         assert_eq!(s.theme, Theme::System);
         assert_eq!(s.age_policy(), AgePolicy::default());
     }

@@ -125,7 +125,20 @@ export interface Settings {
   advanced: AdvancedRules;
   schedule: ScheduleSettings;
   check_updates: boolean;
+  system_cleanup: boolean;
 }
+export interface SystemTask {
+  id: string;
+  name: string;
+  description: string;
+  warning: string;
+  interactive: boolean;
+}
+export type SystemOutcome =
+  | { status: "would_run" }
+  | { status: "finished"; restart_needed: boolean }
+  | { status: "declined" }
+  | { status: "failed"; code: number };
 export interface InstalledVersion {
   name: string;
   version: string;

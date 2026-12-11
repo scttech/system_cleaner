@@ -116,7 +116,7 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
   - [x] Scheduled scans with an optional email report (never cleans by itself)
   - [x] Auto-update (also listed under Phase 7)
   - [x] Privacy cleaner (opt-in, cookies and history): `tidy privacy`, and the Privacy screen. Firefox history is left out because it shares a file with bookmarks
-  - [ ] System-level cleanup with an elevated helper (separate, carefully audited)
+  - [x] System-level cleanup (opt-in): `tidy system`, and the System cleanup screen. Uses the system's own tools instead of an elevated helper of ours ([why](ARCHITECTURE.md#system-cleanup)). Not yet run for real on any system
 - [ ] Ideas backlog: localization
 
 ---
@@ -132,4 +132,4 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
 - RAM "optimizers" / stopping processes. Read-only memory reporting is allowed; acting on it is not
 - Automatic uninstalling of apps
 - Fear-based "issues found" counts
-- Admin/root operations in v1
+- Running Tidy as administrator/root, or an elevated helper of our own (see [ARCHITECTURE.md](ARCHITECTURE.md#system-cleanup))

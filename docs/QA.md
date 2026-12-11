@@ -80,6 +80,15 @@ Before testing, create on the test machine:
 - [ ] Clearing cookies signs you out of websites; passwords and bookmarks are still there.
 - [ ] The browser starts normally afterwards.
 
+### System cleanup (Windows and Linux)
+These really remove system files. Use a test machine or virtual machine you can afford to roll back.
+- [ ] The screen is hidden until turned on in **Settings → Advanced settings**, and **Restore defaults** hides it again.
+- [ ] **Run…** shows a warning; **Cancel** does nothing.
+- [ ] Answering **No** at the permission prompt reports that nothing was changed.
+- [ ] Windows: the prompt names **Microsoft Windows** as publisher. Old Windows Update files runs to completion; Disk Cleanup opens with system files listed.
+- [ ] Linux: each task asks for a password and reports **Done**.
+- [ ] The audit log has an entry for the start and the result.
+
 ### Startup and history
 - [ ] Turning a startup entry off and on works, and is reflected by the operating system's own startup settings after a restart.
 - [ ] History lists the change, and undo restores it.

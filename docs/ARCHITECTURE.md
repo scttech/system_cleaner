@@ -154,6 +154,35 @@ The scan also runs the read-only problem checks (`issues`). The result is saved 
 ## Packaging
 `.github/workflows/installers.yml` builds a per-user NSIS installer (Windows), a universal DMG (macOS) and deb/AppImage (Linux, on Ubuntu 22.04). It runs by hand (artifacts only) or on a `v*` tag, which also creates a draft release with checksums and the matching CHANGELOG section as notes; the tag must match the app version. A person publishes the draft. Nothing is code-signed yet. Test them with [QA.md](QA.md).
 
+## System cleanup
+
+Some space can only be freed with administrator rights. For this, Tidy asks the operating system to run **one of its own tools** elevated (`system_clean`). Tidy itself never runs elevated, ships no program that does, and deletes no system file itself.
+
+| System | Tasks | Elevation |
+|---|---|---|
+| Windows | `Dism /Online /Cleanup-Image /StartComponentCleanup`; Disk Cleanup (`cleanmgr`), where the person picks what to remove | UAC |
+| Linux | `apt-get clean`, `dnf clean packages`, `journalctl --vacuum-time=4weeks` | `pkexec` (polkit) |
+| macOS | none: the system protects most of this and there is little to gain | |
+
+### Why the system's tools and not our own elevated helper
+
+Decided December 2026.
+
+- **Our helper could be swapped out.** Tidy installs into the user's own folder, so anything running as that user can overwrite its files. A replaced helper would receive administrator rights the next time the person approved the prompt.
+- **Nobody could tell.** Tidy is not code-signed, so the prompt would say "Unknown publisher" for our helper and for an impostor alike. For a Windows tool it names Microsoft, which the person can check.
+- **Deleting system files is easy to get wrong.** An elevated process walking folders that ordinary users can write to (such as `C:\Windows\Temp`) can be tricked through links into deleting something else. The system's tools already handle this, and know which files are still needed.
+
+What we give up: Tidy usually cannot show sizes or a file list beforehand, nothing goes to the Trash, and Disk Cleanup has its own window.
+
+Revisit only if releases become code-signed **and** a helper can be installed where users cannot write (such as Program Files).
+
+### How it is kept narrow
+
+- A closed list. Callers pass a task id; there is no way to supply a program, path or argument.
+- Programs are named by absolute path. On Windows the Windows folder is read from `HKLM`, not from `%SystemRoot%`, which any process running as the user can change.
+- The audit log is written before the tool starts; if that fails, nothing runs.
+- The app offers it only when `system_cleanup` is turned on (off by default). Scheduled scans never use it.
+
 ## Testing strategy
 A disposable Linux container (`docker/Dockerfile`, `scripts/e2e-linux.sh`) runs the full suite as a normal user and then a real clean against a synthetic home, including a tampered plan that must be refused. The script refuses to run outside a container.
 

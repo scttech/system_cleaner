@@ -10,7 +10,7 @@ Cross-platform (Windows, macOS, Linux) system cleanup utility. Rust core (`tidy-
 - **Never run destructive code against real user directories**, including this machine's home, temp, or cache folders. Tests use temp-dir fixtures only (`tempfile` crate). Scans (read-only) against real paths are fine; clean/delete runs are not, unless the user explicitly asks.
 - `tidy-core` must not depend on Tauri or any UI crate.
 - No RAM "optimizers", no auto-uninstall, no deleting startup entries (disable/enable only). Read-only reports about the registry and processes (`insights`) are allowed; never stop a process. Registry writes exist in exactly two places: the startup manager's per-user `StartupApproved` toggle, and the opt-in `tidy registry clean` (current user's `Uninstall`/`App Paths` children only, backed up first, undoable). Both go through the `regclean`/startup safety paths. Never write to the registry anywhere else, and never against this machine's real registry in tests (throwaway scratch keys only).
-- User-level only. No elevation in v1.
+- User-level by default. Tidy never runs elevated and ships no elevated helper. The only exception is `system_clean`: opt-in, a fixed list of the operating system's own tools, each run through the system's permission prompt (why: docs/ARCHITECTURE.md, "System cleanup"). Never add a task that takes a user-supplied path or argument.
 - Updates are never installed without a click. Never generate, read or commit the update signing key.
 - No telemetry. No network calls besides the optional update check and the opt-in email report (`tidy-notify`, to the mail server the user typed in; encrypted unless the user explicitly chooses "None", and "Auto" never falls back to unencrypted; password only in the OS keychain). `tidy-core` makes no network calls.
 - Scheduled runs scan only. They never clean.
@@ -34,6 +34,7 @@ cargo run -p tidy-cli -- targets
 cargo run -p tidy-cli -- insights
 cargo run -p tidy-cli -- usage <PATH>   # read-only
 cargo run -p tidy-cli -- summary
+cargo run -p tidy-cli -- system list   # `system run <id>` without --yes previews; never pass --yes while developing (it cleans this machine's system files)
 cargo run -p tidy-cli -- old <PATH>...   # read-only; never use `--remove ... --yes` on real folders while developing
 cargo run -p tidy-cli -- scheduled-scan --no-email   # read-only scan with the app's settings; never send real mail or create a real scheduled task while developing
 cargo run -p tidy-cli -- shortcuts list   # `shortcuts clean --yes` moves real shortcuts: do not run it while developing

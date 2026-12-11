@@ -6,6 +6,7 @@ mod old_cmd;
 mod privacy_cmd;
 mod render;
 mod shortcuts_cmd;
+mod system_cmd;
 mod usage_cmd;
 
 use std::path::PathBuf;
@@ -166,6 +167,9 @@ enum Command {
     /// Clear browser cookies and history, if you choose to.
     #[command(subcommand)]
     Privacy(PrivacyCmd),
+    /// Clean up system files using your system's own tools (needs administrator rights).
+    #[command(subcommand)]
+    System(SystemCmd),
     /// Show how much has been cleaned up so far. Read-only.
     Summary {
         /// Print as JSON.
@@ -212,6 +216,23 @@ enum Command {
         /// Do not send email, even if it is turned on.
         #[arg(long)]
         no_email: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum SystemCmd {
+    /// Show the cleanups this computer offers. Read-only.
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run one as administrator. Without --yes this is a preview.
+    Run {
+        /// An id from `system list`.
+        id: String,
+        /// Actually run it. Cannot be undone.
+        #[arg(long)]
+        yes: bool,
     },
 }
 
@@ -445,6 +466,8 @@ fn main() -> Result<ExitCode> {
         Command::Leftovers(LeftoversCmd::Clean { yes }) => leftovers_cmd::cmd_clean(yes),
         Command::Privacy(PrivacyCmd::List { json }) => privacy_cmd::cmd_list(json),
         Command::Privacy(PrivacyCmd::Clear { ids, yes }) => privacy_cmd::cmd_clear(ids, yes),
+        Command::System(SystemCmd::List { json }) => system_cmd::cmd_list(json),
+        Command::System(SystemCmd::Run { id, yes }) => system_cmd::cmd_run(&id, yes),
         Command::Summary { json } => changes_cmd::cmd_summary(json),
         Command::History { json } => changes_cmd::cmd_history(json),
         Command::Old {

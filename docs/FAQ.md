@@ -28,7 +28,7 @@ The full rules are in [SAFETY.md](SAFETY.md).
 | Error reports | Windows Error Reporting folders in your profile | Review | Trash |
 | Recycle Bin contents | Recycle Bin on each local drive (not network or removable drives) | Review | Permanent |
 
-Windows Update downloads and the Delivery Optimization cache need administrator rights, so Tidy cannot clean them. They are only shown if you turn on Advanced categories.
+Windows Update downloads and the Delivery Optimization cache need administrator rights, so Tidy does not clean them itself. They are only shown if you turn on Advanced categories. [System cleanup](#can-it-clean-up-system-files) can remove them with Windows' own tool.
 
 ### macOS
 
@@ -78,7 +78,7 @@ Mostly no. It frees disk space. That helps if your disk is nearly full, but remo
 
 ## Why does it find less than other cleaners?
 
-Tidy counts space it can actually free. It does not report "issues", and it does not touch areas that need administrator rights.
+Tidy counts space it can actually free. It does not report "issues", and it leaves areas that need administrator rights alone unless you turn on [system cleanup](#can-it-clean-up-system-files).
 
 ## Does it clean the registry or free up memory?
 
@@ -144,6 +144,17 @@ Folders are only listed when the uninstaller left a clear marker saying the prog
 Not itself. On Windows, the **Startup** screen shows which installed program each entry belongs to, with an **Uninstall…** link that opens Windows' own list of installed apps. A program's uninstaller knows how to remove it properly.
 
 The same screen warns you if a program is installed in more than one version, which often means an old one was left behind. Things that are meant to sit side by side, such as Python, Java and Microsoft runtimes, are not flagged.
+
+## Can it clean up system files?
+
+Yes, on Windows and Linux, if you turn it on: **Settings**, **Advanced settings**, **Show cleanups that need administrator rights**. A **System cleanup** screen appears.
+
+- **Windows:** remove old Windows Update files, or open Windows' Disk Cleanup to remove things like a previous Windows installation.
+- **Linux:** clear the downloaded package cache, or remove system logs older than four weeks.
+
+Tidy does not delete these files itself. It asks your system to run its own tool, and your system asks you for permission. On Windows, that prompt should show **Microsoft Windows** as the publisher; if it does not, choose **No**.
+
+What these remove cannot be recovered, and Tidy usually cannot tell you in advance how much space you will get back.
 
 ## How do I update it?
 

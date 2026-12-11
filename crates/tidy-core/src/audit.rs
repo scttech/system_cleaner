@@ -37,11 +37,15 @@ pub enum AuditAction {
     RegistryDelete,
     /// A registry key was restored from its backup.
     RegistryRestore,
+    /// A system cleanup tool was run as administrator. `path` holds the command.
+    SystemTool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AuditOutcome {
+    /// About to start something whose result is recorded separately.
+    Started,
     Done,
     Skipped,
     Refused,

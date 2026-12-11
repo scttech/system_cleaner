@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::inuse::InUse;
 use crate::plan::{DeleteMode, Risk};
 use crate::schedule::{Frequency, SCAN_ARG};
+use crate::system_clean::{Exit, Task};
 use crate::targets::devtools::{cargo_dirs, dev_targets, jetbrains_roots, DevLayout};
 use crate::targets::{
     browser_cache_target, chromium_roots, firefox_roots, Filter, Locations, Target, DAY,
@@ -417,5 +418,136 @@ mod tests {
         assert!(local_drives()
             .iter()
             .any(|d| d.display().to_string() == expected));
+    }
+}
+
+/// The Windows folder, from a registry key only an administrator can change. Not from
+/// `%SystemRoot%`: anything running as this user can set that, and what we find here gets
+/// run as administrator.
+fn windows_dir() -> Option<PathBuf> {
+    use winreg::enums::HKEY_LOCAL_MACHINE;
+    let dir: String = winreg::RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
+        .and_then(|k| k.get_value("SystemRoot"))
+        .ok()?;
+    Some(PathBuf::from(dir)).filter(|d| d.is_absolute())
+}
+
+pub(crate) fn system_tasks() -> Vec<Task> {
+    let Some(windows) = windows_dir() else {
+        return Vec::new();
+    };
+    let system32 = windows.join("System32");
+    // "C:" from "C:\Windows".
+    let drive: String = windows.to_string_lossy().chars().take(2).collect();
+    let tasks = vec![
+        Task {
+            id: "windows-components",
+            name: "Old Windows Update files",
+            description: "Removes superseded versions of Windows components that updates left behind. It can take several minutes.",
+            warning: "You may no longer be able to uninstall updates that are already installed.",
+            interactive: false,
+            program: system32.join("Dism.exe"),
+            args: ["/Online", "/Cleanup-Image", "/StartComponentCleanup"]
+                .map(String::from)
+                .to_vec(),
+        },
+        Task {
+            id: "disk-cleanup",
+            name: "Windows Disk Cleanup",
+            description: "Opens Windows' own Disk Cleanup, including system files such as previous Windows installations and update leftovers. You tick what to remove there.",
+            warning: "What you remove there is gone for good. Removing a previous Windows installation means you cannot go back to it.",
+            interactive: true,
+            program: system32.join("cleanmgr.exe"),
+            args: vec!["/d".into(), drive],
+        },
+    ];
+    tasks.into_iter().filter(|t| t.program.is_file()).collect()
+}
+
+/// What the script below exits with when the permission prompt is declined
+/// (`ERROR_CANCELLED`).
+const DECLINED: i32 = 1223;
+
+/// A PowerShell single-quoted string.
+fn ps_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "''"))
+}
+
+/// Starts `program` through the UAC prompt, waits, and passes its exit code on. A declined
+/// prompt is recognized by its error number, which does not change with the language.
+/// The arguments are joined with spaces, so none may contain one.
+fn elevation_script(program: &Path, args: &[String]) -> String {
+    format!(
+        "$i = New-Object System.Diagnostics.ProcessStartInfo; \
+         $i.FileName = {}; $i.Arguments = {}; $i.Verb = 'runas'; $i.UseShellExecute = $true; \
+         try {{ $p = [System.Diagnostics.Process]::Start($i); $p.WaitForExit(); exit $p.ExitCode }} \
+         catch {{ $e = $_.Exception.GetBaseException(); if ($e.NativeErrorCode -eq {DECLINED}) {{ exit {DECLINED} }}; exit 1 }}",
+        ps_quote(&program.to_string_lossy()),
+        ps_quote(&args.join(" "))
+    )
+}
+
+pub(crate) fn run_elevated(program: &Path, args: &[String]) -> std::io::Result<Exit> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let powershell = windows_dir()
+        .ok_or_else(|| std::io::Error::other("could not find the Windows folder"))?
+        .join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+    let status = std::process::Command::new(powershell)
+        .args(["-NoProfile", "-NonInteractive", "-Command"])
+        .arg(elevation_script(program, args))
+        // Inherited from PowerShell 7, this makes Windows PowerShell load the wrong modules.
+        .env_remove("PSModulePath")
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()?;
+    match status.code() {
+        Some(DECLINED) => Ok(Exit::Declined),
+        Some(code) => Ok(Exit::Code(code)),
+        None => Err(std::io::Error::other("the tool ended unexpectedly")),
+    }
+}
+
+#[cfg(test)]
+mod elevation_tests {
+    use super::*;
+
+    #[test]
+    fn the_script_quotes_what_it_is_given() {
+        let s = elevation_script(
+            Path::new(r"C:\Odd 'dir'\tool.exe"),
+            &["/a".into(), "b';calc;'".into()],
+        );
+        assert!(s.contains(r"$i.FileName = 'C:\Odd ''dir''\tool.exe';"));
+        assert!(s.contains("$i.Arguments = '/a b'';calc;''';"));
+        assert!(s.contains("$i.Verb = 'runas';"));
+    }
+
+    #[test]
+    fn no_real_argument_contains_a_space() {
+        for t in system_tasks() {
+            assert!(t.args.iter().all(|a| !a.contains(' ')), "{}", t.id);
+        }
+    }
+
+    /// Runs the real script without the `runas` verb, so nothing is elevated, to check
+    /// that Windows PowerShell accepts it and passes the exit code on.
+    #[test]
+    fn the_script_passes_the_exit_code_on() {
+        let windows = windows_dir().unwrap();
+        let script = elevation_script(
+            &windows.join(r"System32\cmd.exe"),
+            &["/c".into(), "exit".into(), "7".into()],
+        )
+        .replace("$i.Verb = 'runas'; ", "");
+        assert!(!script.contains("runas"));
+        let status = std::process::Command::new(
+            windows.join(r"System32\WindowsPowerShell\v1.0\powershell.exe"),
+        )
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .env_remove("PSModulePath")
+        .status()
+        .unwrap();
+        assert_eq!(status.code(), Some(7));
     }
 }

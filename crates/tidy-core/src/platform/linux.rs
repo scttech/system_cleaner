@@ -6,6 +6,7 @@ use crate::inuse::InUse;
 
 use crate::plan::{DeleteMode, Risk};
 use crate::schedule::{Frequency, SCAN_ARG};
+use crate::system_clean::{Exit, Task};
 use crate::targets::devtools::{cargo_dirs, dev_targets, jetbrains_roots, DevLayout};
 use crate::targets::{browser_cache_target, chromium_roots, firefox_roots, Locations, Target, DAY};
 
@@ -99,6 +100,64 @@ pub(crate) fn remove_schedule() -> std::io::Result<()> {
         return Ok(());
     }
     systemctl(&["disable", "--now", &format!("{UNIT}.timer")])
+}
+
+/// Tools at fixed system paths, never found through `PATH`.
+pub(crate) fn system_tasks() -> Vec<Task> {
+    if !Path::new(PKEXEC).is_file() {
+        return Vec::new();
+    }
+    let task = |id, name, description, warning, program: &str, args: &[&str]| Task {
+        id,
+        name,
+        description,
+        warning,
+        interactive: false,
+        program: PathBuf::from(program),
+        args: args.iter().map(|a| a.to_string()).collect(),
+    };
+    let tasks = vec![
+        task(
+            "apt-cache",
+            "Downloaded packages (APT)",
+            "Removes the package files APT keeps after installing them.",
+            "Reinstalling a package downloads it again.",
+            "/usr/bin/apt-get",
+            &["clean"],
+        ),
+        task(
+            "dnf-cache",
+            "Downloaded packages (DNF)",
+            "Removes the package files DNF keeps after installing them.",
+            "Reinstalling a package downloads it again.",
+            "/usr/bin/dnf",
+            &["clean", "packages"],
+        ),
+        task(
+            "journal",
+            "Old system logs",
+            "Removes system log entries older than four weeks.",
+            "Older logs are gone, so you cannot use them to look into past problems.",
+            "/usr/bin/journalctl",
+            &["--vacuum-time=4weeks"],
+        ),
+    ];
+    tasks.into_iter().filter(|t| t.program.is_file()).collect()
+}
+
+const PKEXEC: &str = "/usr/bin/pkexec";
+
+pub(crate) fn run_elevated(program: &Path, args: &[String]) -> std::io::Result<Exit> {
+    let status = std::process::Command::new(PKEXEC)
+        .arg(program)
+        .args(args)
+        .status()?;
+    match status.code() {
+        // pkexec: 126 is a dismissed prompt, 127 is not authorized.
+        Some(126 | 127) => Ok(Exit::Declined),
+        Some(code) => Ok(Exit::Code(code)),
+        None => Err(std::io::Error::other("the tool ended unexpectedly")),
+    }
 }
 
 pub(crate) fn targets(loc: &Locations) -> Vec<Target> {

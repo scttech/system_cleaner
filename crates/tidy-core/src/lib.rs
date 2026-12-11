@@ -24,6 +24,7 @@ pub mod settings;
 pub mod shortcut_clean;
 pub mod startup;
 pub mod summary;
+pub mod system_clean;
 pub mod targets;
 #[cfg(test)]
 mod testutil;

@@ -11,6 +11,7 @@
   import OldFiles from "./lib/OldFiles.svelte";
   import Startup from "./lib/Startup.svelte";
   import Privacy from "./lib/Privacy.svelte";
+  import SystemCleanup from "./lib/SystemCleanup.svelte";
   import History from "./lib/History.svelte";
   import Settings from "./lib/Settings.svelte";
   import About from "./lib/About.svelte";
@@ -25,10 +26,20 @@
     ["privacy", "Privacy"],
     ["shortcuts", "Shortcuts"],
     ["startup", "Startup"],
+    ["system", "System cleanup"],
     ["history", "History"],
     ["settings", "Settings"],
     ["about", "About"],
   ];
+  /** Screens that only make sense on some systems, or once turned on. */
+  function shown(v: View): boolean {
+    // Shortcut files are a Windows thing.
+    if (v === "shortcuts") return app.info?.os === "windows";
+    // Needs administrator rights, so it is hidden until asked for. Nothing to do on macOS.
+    if (v === "system") return !!app.settings?.system_cleanup && app.info?.os !== "macos";
+    return true;
+  }
+
   $effect(() => {
     init();
   });
@@ -46,8 +57,7 @@
   <div class="shell">
     <nav class="side" aria-label="Main">
       <div class="brand"><img src={icon} alt="" width="36" height="36" />Tidy</div>
-      <!-- Shortcut files are a Windows thing. -->
-      {#each NAV.filter(([v]) => v !== "shortcuts" || app.info?.os === "windows") as [v, label]}
+      {#each NAV.filter(([v]) => shown(v)) as [v, label]}
         <button aria-current={app.view === v ? "page" : undefined} onclick={() => { app.view = v; app.notice = ""; }}>{label}</button>
       {/each}
     </nav>
@@ -85,6 +95,7 @@
         {:else if app.view === "old"}<OldFiles />
         {:else if app.view === "startup"}<Startup />
         {:else if app.view === "privacy"}<Privacy />
+        {:else if app.view === "system"}<SystemCleanup />
         {:else if app.view === "history"}<History />
         {:else if app.view === "settings"}<Settings />
         {:else}<About />{/if}
