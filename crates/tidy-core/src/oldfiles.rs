@@ -392,8 +392,11 @@ mod tests {
             .unwrap()
             .set_modified(long_ago)
             .unwrap();
-        // Some file systems do not record creation times; there is nothing to check then.
-        if fs::metadata(&p).unwrap().created().is_ok() {
+        // Some file systems record no creation time, and some (in containers and CI) report
+        // the modified date as the creation time. There is nothing to check on those, so
+        // only run when the creation time is real: it must not have followed the old date.
+        let created = fs::metadata(&p).unwrap().created();
+        if created.is_ok_and(|c| c > long_ago + Duration::from_secs(365 * 86400)) {
             assert!(search(t.path(), 0).files.is_empty());
         }
     }
