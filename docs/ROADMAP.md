@@ -96,7 +96,7 @@ Guiding rule: **core first, CLI second, GUI third.** Every feature is proven hea
 ## Phase 7: Polish and packaging
 - [x] App icon, branding, onboarding copy written for non-technical users (icon and logo from `docs/assets/tidy-logo-original.png`; the welcome screen explains scan, review, clean in plain language)
 - [~] Installers: NSIS (Windows, per-user), DMG (macOS, universal), AppImage/deb (Linux), built by the `Installers` workflow (not yet run in CI; none installed and tested yet). No MSI: it installs machine-wide and needs elevation
-- [ ] Code signing: Windows cert, Apple Developer ID + notarization (when distributing; needs paid accounts). Until then macOS builds are ad-hoc signed and both systems warn on first launch
+- [ ] Code signing: Windows cert, Apple Developer ID + notarization. On hold: needs paid certificates. Until then macOS builds are ad-hoc signed, both systems warn on first launch, and releases ship `SHA256SUMS.txt` so downloads can be checked (see the README)
 - [x] Auto-update (Tauri updater), signed update manifests. Opt-in check; install only on request. Turned on once the maintainer adds the signing key (see QA.md); not yet exercised against a real release
 - [x] Crash handling; no telemetry by default (any telemetry must be opt-in). A panic writes `crash.json` locally, the next launch shows it, and a failed background operation reports an error instead of hanging. There is no telemetry
 - [ ] Manual QA matrix: Win 10/11, macOS (Intel + Apple Silicon), Ubuntu + Fedora (checklist written in [QA.md](QA.md); not yet run)
