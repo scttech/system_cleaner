@@ -3,7 +3,7 @@ import { SvelteSet } from "svelte/reactivity";
 import { api, runOp } from "./api";
 import type * as T from "./types";
 
-export type View = "dashboard" | "review" | "disk" | "duplicates" | "old" | "shortcuts" | "startup" | "history" | "settings" | "about";
+export type View = "dashboard" | "review" | "disk" | "duplicates" | "old" | "privacy" | "shortcuts" | "startup" | "history" | "settings" | "about";
 
 export interface RunState {
   kind: "scan" | "clean" | "dupes-find" | "dupes-remove" | "old-find" | "old-remove" | "usage";

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
+use crate::issues::Issue;
 use crate::plan::ScanResult;
 use crate::platform;
 use crate::safety::Policy;
@@ -47,6 +48,15 @@ pub enum Encryption {
     None,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Format {
+    #[default]
+    Plain,
+    /// Formatted, with a plain copy for mail readers that want one.
+    Html,
+}
+
 /// Where to send reports. The password is *not* here: it lives in the system keychain.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -58,6 +68,7 @@ pub struct EmailSettings {
     pub username: String,
     pub from: String,
     pub to: String,
+    pub format: Format,
 }
 
 impl Default for EmailSettings {
@@ -70,6 +81,7 @@ impl Default for EmailSettings {
             username: String::new(),
             from: String::new(),
             to: String::new(),
+            format: Format::Plain,
         }
     }
 }
@@ -120,7 +132,7 @@ pub struct ScheduleSettings {
     pub frequency: Frequency,
     /// Local time of day, 0 to 23.
     pub hour: u8,
-    /// Only send email if at least this much could be cleaned.
+    /// Send email if at least this much could be cleaned, or there is a problem to report.
     pub email_min_bytes: u64,
     pub email: EmailSettings,
 }
@@ -179,7 +191,7 @@ pub enum EmailStatus {
     },
 }
 
-/// What one scheduled scan found. Holds category totals only, never file names.
+/// What one scheduled scan found. Holds category totals and program names, never file names.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScanSummary {
     /// RFC 3339, UTC.
@@ -187,6 +199,9 @@ pub struct ScanSummary {
     pub total_bytes: u64,
     /// Largest first.
     pub found: Vec<Found>,
+    /// Problems besides space that could be freed.
+    #[serde(default)]
+    pub issues: Vec<Issue>,
     #[serde(default)]
     pub email: EmailStatus,
 }
@@ -213,6 +228,7 @@ pub fn summarize(result: &ScanResult, settings: &Settings) -> ScanSummary {
             .unwrap_or_else(|_| "unknown".into()),
         total_bytes: found.iter().map(|f| f.bytes).sum(),
         found,
+        issues: Vec::new(),
         email: EmailStatus::NotSent,
     }
 }
@@ -247,33 +263,137 @@ fn human(bytes: u64) -> String {
     }
 }
 
-/// The subject and body of the report.
+const FOOTER: &str = "You get this email because scheduled reports are turned on in Tidy.";
+const NEXT_STEP: &str = "Nothing has been changed. Open Tidy to review and clean up.";
+const ALL_CLEAR: &str = "There is nothing to clean up.";
+
+impl ScanSummary {
+    /// Whether any problem is more than a harmless one.
+    pub fn needs_attention(&self) -> bool {
+        self.issues.iter().any(|i| !i.minor)
+    }
+
+    fn date(&self) -> &str {
+        self.ts.get(..10).unwrap_or(&self.ts)
+    }
+}
+
+fn subject(s: &ScanSummary) -> String {
+    let problems = match s.issues.iter().filter(|i| !i.minor).count() {
+        0 => None,
+        1 => Some("1 problem to look at".to_string()),
+        n => Some(format!("{n} problems to look at")),
+    };
+    let space = format!("{} you could clean up", human(s.total_bytes));
+    match problems {
+        None => format!("Tidy found {space}"),
+        Some(p) if s.found.is_empty() => format!("Tidy found {p}"),
+        Some(p) => format!("Tidy found {space} and {p}"),
+    }
+}
+
+fn items(n: u64) -> String {
+    format!("{n} {}", if n == 1 { "item" } else { "items" })
+}
+
+/// The subject and plain text body of the report.
 pub fn report_text(s: &ScanSummary) -> (String, String) {
-    let subject = format!("Tidy found {} you could clean up", human(s.total_bytes));
-    let mut body = format!(
-        "Tidy scanned your computer on {} (UTC).\n\n",
-        s.ts.get(..10).unwrap_or(&s.ts)
-    );
+    let mut body = format!("Tidy scanned your computer on {} (UTC).\n\n", s.date());
     if s.found.is_empty() {
-        body.push_str("There is nothing to clean up.\n");
+        body.push_str(ALL_CLEAR);
+        body.push('\n');
     } else {
         body.push_str(&format!(
             "You could free up to {}:\n\n",
             human(s.total_bytes)
         ));
         for f in &s.found {
-            let plural = if f.items == 1 { "item" } else { "items" };
             body.push_str(&format!(
-                "  {}: {} ({} {plural})\n",
+                "  {}: {} ({})\n",
                 f.label,
                 human(f.bytes),
-                f.items
+                items(f.items)
             ));
         }
-        body.push_str("\nNothing has been changed. Open Tidy to review and clean up.\n");
     }
-    body.push_str("\nYou get this email because scheduled reports are turned on in Tidy.\n");
-    (subject, body)
+    if !s.issues.is_empty() {
+        body.push_str("\nProblems found:\n");
+        for i in &s.issues {
+            body.push_str(&format!("\n* {}\n", i.title));
+            for d in &i.details {
+                body.push_str(&format!("    - {d}\n"));
+            }
+            body.push_str(&format!("  {}\n", i.advice));
+        }
+    }
+    if !s.found.is_empty() || !s.issues.is_empty() {
+        body.push_str(&format!("\n{NEXT_STEP}\n"));
+    }
+    body.push_str(&format!("\n{FOOTER}\n"));
+    (subject(s), body)
+}
+
+/// Makes text safe to put in HTML. Program names come from other software.
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// The same report as an HTML page. Styles are inline because mail readers drop the rest,
+/// and nothing is loaded from anywhere.
+pub fn report_html(s: &ScanSummary) -> String {
+    const CELL: &str = "padding:6px 12px 6px 0;border-bottom:1px solid #ddd";
+    let mut body = format!(
+        "<!DOCTYPE html><html><body style=\"font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#222;line-height:1.5\">\
+         <p>Tidy scanned your computer on {} (UTC).</p>",
+        escape(s.date())
+    );
+    if s.found.is_empty() {
+        body.push_str(&format!("<p>{ALL_CLEAR}</p>"));
+    } else {
+        body.push_str(&format!(
+            "<h2 style=\"font-size:18px\">You could free up to {}</h2><table style=\"border-collapse:collapse\">",
+            human(s.total_bytes)
+        ));
+        for f in &s.found {
+            body.push_str(&format!(
+                "<tr><td style=\"{CELL}\">{}</td><td style=\"{CELL};text-align:right\"><b>{}</b></td><td style=\"{CELL};color:#666\">{}</td></tr>",
+                escape(&f.label),
+                human(f.bytes),
+                items(f.items)
+            ));
+        }
+        body.push_str("</table>");
+    }
+    if !s.issues.is_empty() {
+        body.push_str("<h2 style=\"font-size:18px\">Problems found</h2>");
+        for i in &s.issues {
+            body.push_str(&format!(
+                "<p style=\"margin-bottom:0\"><b>{}</b></p>",
+                escape(&i.title)
+            ));
+            if !i.details.is_empty() {
+                body.push_str("<ul style=\"margin:4px 0\">");
+                for d in &i.details {
+                    body.push_str(&format!("<li>{}</li>", escape(d)));
+                }
+                body.push_str("</ul>");
+            }
+            body.push_str(&format!(
+                "<p style=\"margin-top:0;color:#666\">{}</p>",
+                escape(&i.advice)
+            ));
+        }
+    }
+    if !s.found.is_empty() || !s.issues.is_empty() {
+        body.push_str(&format!("<p>{NEXT_STEP}</p>"));
+    }
+    body.push_str(&format!(
+        "<p style=\"color:#888;font-size:12px\">{FOOTER}</p></body></html>"
+    ));
+    body
 }
 
 /// Where the latest scheduled scan is remembered, so the app can show it.
@@ -367,6 +487,39 @@ mod tests {
         assert!(body.contains("Big things: 5.0 MiB (1 item)"));
         assert!(body.contains("Nothing has been changed"));
         assert!(!body.contains("secret-project-name"));
+    }
+
+    fn with_problem(minor: bool) -> ScanSummary {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = scan_fixture(t.path(), &Settings::new());
+        s.issues = vec![Issue {
+            title: "1 uninstalled program left a folder behind".into(),
+            details: vec!["<script>Evil & Co</script>".into()],
+            advice: "Review it.".into(),
+            minor,
+        }];
+        s
+    }
+
+    #[test]
+    fn problems_appear_in_the_report_and_its_subject() {
+        let s = with_problem(false);
+        assert!(s.needs_attention());
+        let (subject, body) = report_text(&s);
+        assert_eq!(subject, "Tidy found 1 problem to look at");
+        assert!(body.contains("* 1 uninstalled program left a folder behind"));
+        assert!(body.contains("Evil & Co"));
+        assert!(body.contains("Review it."));
+        assert!(!with_problem(true).needs_attention());
+    }
+
+    #[test]
+    fn the_html_report_has_the_same_content_with_names_made_safe() {
+        let html = report_html(&with_problem(false));
+        assert!(html.starts_with("<!DOCTYPE html>"));
+        assert!(html.contains("1 uninstalled program left a folder behind"));
+        assert!(html.contains("&lt;script&gt;Evil &amp; Co&lt;/script&gt;"));
+        assert!(!html.contains("<script"));
     }
 
     #[test]

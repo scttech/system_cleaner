@@ -59,6 +59,9 @@ export const api = {
   startupPrograms: () => invoke<T.ProgramReport>("startup_programs"),
   openInstalledApps: () => invoke<void>("open_installed_apps"),
   revealLeftover: (name: string) => invoke<void>("reveal_leftover", { name }),
+  findPrivacy: () => invoke<T.PrivacyItem[]>("find_privacy"),
+  clearPrivacy: (ids: string[], dryRun: boolean) =>
+    invoke<T.CleanReport>("clear_privacy", { ids, dryRun }),
   removeLeftover: (name: string) => invoke<T.CleanReport>("remove_leftover", { name }),
   listStartup: () => invoke<T.StartupEntry[]>("list_startup"),
   setStartup: (id: string, enabled: boolean) => invoke<void>("set_startup", { id, enabled }),

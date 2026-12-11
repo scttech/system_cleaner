@@ -131,6 +131,15 @@ export interface InstalledVersion {
   version: string;
   files_missing: boolean;
 }
+export interface PrivacyItem {
+  id: string;
+  browser: "chrome" | "edge" | "brave" | "chromium" | "firefox";
+  browser_name: string;
+  profile: string;
+  kind: "cookies" | "history";
+  bytes: number;
+  running: boolean;
+}
 export interface Leftover {
   name: string;
   folder: string;
@@ -162,6 +171,7 @@ export interface EmailSettings {
   username: string;
   from: string;
   to: string;
+  format: "plain" | "html";
 }
 export interface ScheduleSettings {
   frequency: Frequency;
@@ -169,10 +179,17 @@ export interface ScheduleSettings {
   email_min_bytes: number;
   email: EmailSettings;
 }
+export interface Issue {
+  title: string;
+  details: string[];
+  advice: string;
+  minor: boolean;
+}
 export interface ScanSummary {
   ts: string;
   total_bytes: number;
   found: { label: string; bytes: number; items: number }[];
+  issues: Issue[];
   email: { status: "not_sent" } | { status: "sent" } | { status: "failed"; reason: string };
 }
 export interface ScheduleStatus {

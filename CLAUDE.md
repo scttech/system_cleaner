@@ -38,6 +38,7 @@ cargo run -p tidy-cli -- old <PATH>...   # read-only; never use `--remove ... --
 cargo run -p tidy-cli -- scheduled-scan --no-email   # read-only scan with the app's settings; never send real mail or create a real scheduled task while developing
 cargo run -p tidy-cli -- shortcuts list   # `shortcuts clean --yes` moves real shortcuts: do not run it while developing
 cargo run -p tidy-cli -- leftovers list   # `leftovers clean --yes` moves real folders: do not run it while developing
+cargo run -p tidy-cli -- privacy list   # `privacy clear ... --yes` moves real cookies and history: do not run it while developing
 cargo run -p tidy-cli -- startup list   # disable/enable <id> change real startup entries: do not run against this machine while developing
 cargo run -p tidy-cli -- dupes <PATH>... [--keep oldest --save-plan dupes.json]   # then: dupes-clean --plan dupes.json (dry run; --yes to act)
 # Real-clean verification in a disposable Linux container (never on the host):

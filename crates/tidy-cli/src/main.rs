@@ -3,6 +3,7 @@ mod changes_cmd;
 mod dupes_cmd;
 mod leftovers_cmd;
 mod old_cmd;
+mod privacy_cmd;
 mod render;
 mod shortcuts_cmd;
 mod usage_cmd;
@@ -162,6 +163,9 @@ enum Command {
     /// Find folders uninstalled programs left behind, and remove them if you want (Windows).
     #[command(subcommand)]
     Leftovers(LeftoversCmd),
+    /// Clear browser cookies and history, if you choose to.
+    #[command(subcommand)]
+    Privacy(PrivacyCmd),
     /// Show how much has been cleaned up so far. Read-only.
     Summary {
         /// Print as JSON.
@@ -208,6 +212,24 @@ enum Command {
         /// Do not send email, even if it is turned on.
         #[arg(long)]
         no_email: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum PrivacyCmd {
+    /// Show what can be cleared, and its id. Read-only.
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Move the chosen data to the Trash. Without --yes this is a preview.
+    Clear {
+        /// Ids from `privacy list`, for example chrome/Default/history.
+        #[arg(required = true)]
+        ids: Vec<String>,
+        /// Actually clear it.
+        #[arg(long)]
+        yes: bool,
     },
 }
 
@@ -421,6 +443,8 @@ fn main() -> Result<ExitCode> {
         Command::Shortcuts(ShortcutsCmd::Clean { yes }) => shortcuts_cmd::cmd_clean(yes),
         Command::Leftovers(LeftoversCmd::List { json }) => leftovers_cmd::cmd_list(json),
         Command::Leftovers(LeftoversCmd::Clean { yes }) => leftovers_cmd::cmd_clean(yes),
+        Command::Privacy(PrivacyCmd::List { json }) => privacy_cmd::cmd_list(json),
+        Command::Privacy(PrivacyCmd::Clear { ids, yes }) => privacy_cmd::cmd_clear(ids, yes),
         Command::Summary { json } => changes_cmd::cmd_summary(json),
         Command::History { json } => changes_cmd::cmd_history(json),
         Command::Old {

@@ -3,20 +3,28 @@
 use std::time::Duration;
 
 use lettre::message::header::ContentType;
-use lettre::message::Mailbox;
+use lettre::message::{Mailbox, MultiPart};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{Message, SmtpTransport, Transport};
 use tidy_core::schedule::{EmailSettings, Encryption};
 
 use crate::NotifyError;
 
+/// A message to send.
+#[derive(Debug, Clone, Default)]
+pub struct Content {
+    pub subject: String,
+    pub text: String,
+    /// Sent along with the text, for mail readers that show it.
+    pub html: Option<String>,
+}
+
 pub trait Mailer {
     fn send(
         &self,
         email: &EmailSettings,
         password: &str,
-        subject: &str,
-        body: &str,
+        content: &Content,
     ) -> Result<(), NotifyError>;
 }
 
@@ -31,14 +39,21 @@ fn mailbox(address: &str) -> Result<Mailbox, NotifyError> {
         .map_err(|_| NotifyError::Address(address.to_string()))
 }
 
-fn message(email: &EmailSettings, subject: &str, body: &str) -> Result<Message, NotifyError> {
-    Message::builder()
+fn message(email: &EmailSettings, content: &Content) -> Result<Message, NotifyError> {
+    let builder = Message::builder()
         .from(mailbox(&email.from)?)
         .to(mailbox(&email.to)?)
-        .subject(subject)
-        .header(ContentType::TEXT_PLAIN)
-        .body(body.to_string())
-        .map_err(|e| NotifyError::Send(e.to_string()))
+        .subject(&content.subject);
+    match &content.html {
+        Some(html) => builder.multipart(MultiPart::alternative_plain_html(
+            content.text.clone(),
+            html.clone(),
+        )),
+        None => builder
+            .header(ContentType::TEXT_PLAIN)
+            .body(content.text.clone()),
+    }
+    .map_err(|e| NotifyError::Send(e.to_string()))
 }
 
 impl Mailer for Smtp {
@@ -46,10 +61,9 @@ impl Mailer for Smtp {
         &self,
         email: &EmailSettings,
         password: &str,
-        subject: &str,
-        body: &str,
+        content: &Content,
     ) -> Result<(), NotifyError> {
-        let message = message(email, subject, body)?;
+        let message = message(email, content)?;
         let sending = |e: lettre::transport::smtp::Error| NotifyError::Send(e.to_string());
         // `relay` and `starttls_relay` refuse to go on without encryption.
         let tls = || SmtpTransport::relay(&email.host);
@@ -94,14 +108,39 @@ mod tests {
             username: "me".into(),
             from: "me@example.com".into(),
             to: "you@example.com".into(),
+            ..Default::default()
         }
+    }
+
+    fn content(text: &str) -> Content {
+        Content {
+            subject: "s".into(),
+            text: text.into(),
+            html: None,
+        }
+    }
+
+    #[test]
+    fn html_goes_with_a_plain_copy() {
+        let with_html = Content {
+            html: Some("<p>formatted</p>".into()),
+            ..content("plain words")
+        };
+        let sent = String::from_utf8(message(&email(25), &with_html).unwrap().formatted()).unwrap();
+        assert!(sent.contains("multipart/alternative"), "{sent}");
+        assert!(sent.contains("text/plain") && sent.contains("text/html"));
+        assert!(sent.contains("plain words") && sent.contains("<p>formatted</p>"));
+
+        let sent = message(&email(25), &content("plain words")).unwrap();
+        let sent = String::from_utf8(sent.formatted()).unwrap();
+        assert!(!sent.contains("text/html"));
     }
 
     #[test]
     fn a_bad_address_is_named() {
         let mut e = email(25);
         e.to = "nobody@".into();
-        let err = message(&e, "s", "b").unwrap_err();
+        let err = message(&e, &content("b")).unwrap_err();
         assert!(err.to_string().contains("nobody@"));
     }
 
@@ -155,7 +194,7 @@ mod tests {
                 encryption,
                 ..email(port)
             };
-            assert!(Smtp.send(&settings, "hunter2", "s", "b").is_err());
+            assert!(Smtp.send(&settings, "hunter2", &content("b")).is_err());
             let heard = server.join().unwrap();
             assert!(heard.starts_with("EHLO"));
             assert!(!heard.contains("AUTH"), "{encryption:?}: {heard}");
@@ -169,7 +208,8 @@ mod tests {
             encryption: Encryption::None,
             ..email(port)
         };
-        Smtp.send(&settings, "hunter2", "s", "the report").unwrap();
+        Smtp.send(&settings, "hunter2", &content("the report"))
+            .unwrap();
         let heard = server.join().unwrap();
         assert!(heard.contains("AUTH"), "{heard}");
         assert!(heard.contains("the report"), "{heard}");
@@ -184,7 +224,7 @@ mod tests {
             ..email(port)
         };
         assert_eq!(settings.missing(), None);
-        Smtp.send(&settings, "", "s", "b").unwrap();
+        Smtp.send(&settings, "", &content("b")).unwrap();
         let heard = server.join().unwrap();
         assert!(!heard.contains("AUTH"), "{heard}");
     }

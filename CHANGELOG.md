@@ -28,6 +28,8 @@ You can check a download against `SHA256SUMS.txt`.
 - A summary of how much space you have freed, month by month.
 - The Startup screen shows which program each entry belongs to, with a shortcut to uninstall it through Windows, and warns about programs installed in more than one version (Windows).
 - The Startup screen points out entries whose program is gone, and folders that uninstalled programs left behind, which you can move to the Recycle Bin (Windows).
+- Privacy cleaner: clear cookies and browsing history for Chrome, Edge, Brave, Chromium and Firefox (cookies only), moved to the Trash.
+- Scheduled reports now list problems as well as space to free, and can be sent as HTML or plain text.
 - Updates from inside the app: check when you like (or at startup, if you turn that on), and install with one click. Updates are signed.
 - Old files finder: large files that have not changed in a long time, moved to the Trash only if you choose them.
 - Scheduled scans (daily, weekly or monthly) that never clean by themselves, with an optional email report sent through your own mail account.

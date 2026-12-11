@@ -106,7 +106,7 @@ Turn the schedule off before uninstalling Tidy, so no scheduled task is left beh
 
 ## Can it email me the results?
 
-Yes, if you give it a mail account to send with. Turn on **Email me what each scheduled scan finds**, enter your provider's outgoing (SMTP) server, user name and password, and press **Send test email**. The email lists categories and sizes, not file names.
+Yes, if you give it a mail account to send with. Turn on **Email me what each scheduled scan finds**, enter your provider's outgoing (SMTP) server, user name and password, and press **Send test email**. The email lists how much each category could free, and any problems found: startup entries and folders left by programs that are gone, programs installed in more than one version, broken shortcuts and stale registry entries (the last four mostly apply to Windows). It names programs, never files. Choose **Plain text** or **HTML** under **Format**. You get an email when there is at least as much to clean as you chose, or when there is a problem to report.
 
 | Provider | Server | Encryption and port |
 |---|---|---|
@@ -117,6 +117,18 @@ Yes, if you give it a mail account to send with. Turn on **Email me what each sc
 The encryption choices are **SSL/TLS**, **STARTTLS**, **Auto** (SSL/TLS on port 465, otherwise STARTTLS) and **None**. None is for a mail server on your own network that does not support encryption; your password and the report can be read by others on the way, and the user name can be left empty if the server does not ask you to sign in.
 
 Most providers need an **app password**, created in your account's security settings, instead of your normal password. Some, including many Outlook.com and work accounts, no longer allow signing in with a password at all; Tidy cannot send through those.
+
+## Can it clear my browsing history and cookies?
+
+Yes, on the **Privacy** screen (or with `tidy privacy list` and `tidy privacy clear`). It covers Chrome, Edge, Brave, Chromium and Firefox. Nothing is selected until you tick it, and it is never part of a scan or a scheduled run.
+
+- **Close the browser first.** Tidy will not close it for you. Edge on Windows can keep running after its windows are closed; end it in Task Manager if Tidy still says it is open.
+- **Clearing cookies signs you out** of websites in that browser.
+- **Clearing history** also clears the downloads list and address bar suggestions, but not downloaded files.
+- **Firefox history is not offered**, because Firefox keeps it in the same file as your bookmarks. Use Firefox's own History menu.
+- What is cleared goes to the Recycle Bin or Trash. Empty it to remove it for good. If your browser syncs to an account, it may bring the data back.
+
+Saved passwords, bookmarks, autofill and extensions are never touched.
 
 ## I uninstalled a program, but some of it is still there
 

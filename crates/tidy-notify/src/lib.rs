@@ -10,12 +10,13 @@ mod mail;
 mod password;
 
 use tidy_core::datadir::DataDir;
+use tidy_core::issues;
 use tidy_core::safety::Policy;
-use tidy_core::schedule::{self, EmailSettings, EmailStatus, LastScan, ScanSummary};
+use tidy_core::schedule::{self, EmailSettings, EmailStatus, Format, LastScan, ScanSummary};
 use tidy_core::settings::{Settings, SettingsStore};
 use tidy_core::targets::{self, Locations};
 
-pub use mail::{Mailer, Smtp};
+pub use mail::{Content, Mailer, Smtp};
 pub use password::{Keychain, Passwords};
 
 #[derive(Debug, thiserror::Error)]
@@ -49,7 +50,7 @@ pub enum RunError {
 fn send(
     email: &EmailSettings,
     typed: Option<&str>,
-    (subject, body): (&str, &str),
+    content: &Content,
     passwords: &dyn Passwords,
     mailer: &dyn Mailer,
 ) -> Result<(), NotifyError> {
@@ -61,16 +62,19 @@ fn send(
         Some(p) => p.to_string(),
         None => passwords.get(email)?.ok_or(NotifyError::NoPassword)?,
     };
-    mailer.send(email, &password, subject, body)
+    mailer.send(email, &password, content)
 }
 
 /// A message that proves the settings work. Only ever sent because the person asked.
 pub fn send_test(email: &EmailSettings, typed: Option<&str>) -> Result<(), NotifyError> {
-    let text = (
-        "Tidy test email",
-        "Email reports from Tidy are set up correctly.\n",
-    );
-    send(email, typed, text, &Keychain, &Smtp)
+    const WORKS: &str = "Email reports from Tidy are set up correctly.";
+    let content = Content {
+        subject: "Tidy test email".into(),
+        text: format!("{WORKS}\n"),
+        html: (email.format == Format::Html)
+            .then(|| format!("<!DOCTYPE html><html><body><p><b>{WORKS}</b></p></body></html>")),
+    };
+    send(email, typed, &content, &Keychain, &Smtp)
 }
 
 /// Emails the report if the settings ask for it, and records how that went.
@@ -81,11 +85,17 @@ fn deliver(
     mailer: &dyn Mailer,
 ) {
     let s = &settings.schedule;
-    if !s.email.enabled || summary.found.is_empty() || summary.total_bytes < s.email_min_bytes {
+    let enough_space = !summary.found.is_empty() && summary.total_bytes >= s.email_min_bytes;
+    if !s.email.enabled || !(enough_space || summary.needs_attention()) {
         return;
     }
-    let (subject, body) = schedule::report_text(summary);
-    summary.email = match send(&s.email, None, (&subject, &body), passwords, mailer) {
+    let (subject, text) = schedule::report_text(summary);
+    let content = Content {
+        subject,
+        text,
+        html: (s.email.format == Format::Html).then(|| schedule::report_html(summary)),
+    };
+    summary.email = match send(&s.email, None, &content, passwords, mailer) {
         Ok(()) => EmailStatus::Sent,
         Err(e) => {
             tracing::warn!("could not email the scan report: {e}");
@@ -110,6 +120,7 @@ pub fn scheduled_scan(allow_email: bool) -> Result<ScanSummary, RunError> {
     settings.advanced.apply_to_targets(&mut targets);
 
     let mut summary = schedule::run_scan(&targets, &Policy::for_current_os(), &settings)?;
+    summary.issues = issues::on_this_computer(&settings);
     if allow_email {
         deliver(&mut summary, &settings, &Keychain, &Smtp);
     }
@@ -140,16 +151,15 @@ mod tests {
 
     /// Records what would have been sent. No test sends real mail.
     #[derive(Default)]
-    struct Outbox(RefCell<Vec<(String, String)>>);
+    struct Outbox(RefCell<Vec<(String, Content)>>);
     impl Mailer for Outbox {
         fn send(
             &self,
             _: &EmailSettings,
             password: &str,
-            subject: &str,
-            _: &str,
+            content: &Content,
         ) -> Result<(), NotifyError> {
-            self.0.borrow_mut().push((password.into(), subject.into()));
+            self.0.borrow_mut().push((password.into(), content.clone()));
             Ok(())
         }
     }
@@ -177,6 +187,7 @@ mod tests {
                 bytes,
                 items: 1,
             }],
+            issues: Vec::new(),
             email: EmailStatus::NotSent,
         }
     }
@@ -210,6 +221,35 @@ mod tests {
     }
 
     #[test]
+    fn a_problem_is_reported_even_with_little_to_clean_unless_it_is_harmless() {
+        for (minor, expected) in [(false, 1), (true, 0)] {
+            let outbox = Outbox::default();
+            let mut s = found(10);
+            s.issues = vec![issues::Issue {
+                title: "t".into(),
+                details: Vec::new(),
+                advice: "a".into(),
+                minor,
+            }];
+            deliver(&mut s, &settings(true), &Saved(Some("pw")), &outbox);
+            assert_eq!(outbox.0.borrow().len(), expected);
+        }
+    }
+
+    #[test]
+    fn html_is_sent_only_when_chosen() {
+        for (format, html) in [(Format::Plain, false), (Format::Html, true)] {
+            let outbox = Outbox::default();
+            let mut settings = settings(true);
+            settings.schedule.email.format = format;
+            deliver(&mut found(5000), &settings, &Saved(Some("pw")), &outbox);
+            let sent = outbox.0.borrow();
+            assert_eq!(sent[0].1.html.is_some(), html);
+            assert!(sent[0].1.text.contains("Caches"));
+        }
+    }
+
+    #[test]
     fn a_missing_password_is_recorded_not_ignored() {
         let (status, sent) = run(&settings(true), 5000, None);
         assert!(matches!(status, EmailStatus::Failed { reason } if reason.contains("password")));
@@ -220,14 +260,8 @@ mod tests {
     fn a_typed_password_is_used_instead_of_the_saved_one() {
         let outbox = Outbox::default();
         let email = settings(true).schedule.email;
-        send(
-            &email,
-            Some("new"),
-            ("s", "b"),
-            &Saved(Some("old")),
-            &outbox,
-        )
-        .unwrap();
+        let content = Content::default();
+        send(&email, Some("new"), &content, &Saved(Some("old")), &outbox).unwrap();
         assert_eq!(outbox.0.borrow()[0].0, "new");
     }
 }

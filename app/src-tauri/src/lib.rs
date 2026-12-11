@@ -25,6 +25,7 @@ use tidy_core::leftover_clean;
 use tidy_core::oldfiles::{self, OldOptions, OldResult, RemoveOptions};
 use tidy_core::plan::{CleanPlan, CleanReport, DeleteMode, PlanItem, ScanResult, PLAN_VERSION};
 use tidy_core::preview::{self, Preview};
+use tidy_core::privacy;
 use tidy_core::safety::Policy;
 use tidy_core::scan::{scan, ScanOptions};
 use tidy_core::schedule::{self, EmailSettings, LastScan, ScanSummary, ScheduleSettings};
@@ -781,6 +782,43 @@ async fn remove_shortcuts(
     .map_err(err)?
 }
 
+// ---- Browser cookies and history -------------------------------------------------------
+
+#[tauri::command]
+async fn find_privacy() -> Res<Vec<privacy::Item>> {
+    tauri::async_runtime::spawn_blocking(|| {
+        privacy::find(&privacy::installed(), &privacy::running())
+    })
+    .await
+    .map_err(err)
+}
+
+/// Moves the chosen cookies and history to the Recycle Bin. The files are looked up again
+/// from the ids, and so is whether each browser is open.
+#[tauri::command]
+async fn clear_privacy(s: State<'_, Shared>, ids: Vec<String>, dry_run: bool) -> Res<CleanReport> {
+    let cfg = s.settings().load();
+    let audit = AuditLog::open_default().map_err(err)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut policy = Policy::for_selected_roots();
+        for e in &cfg.exclusions {
+            policy.add_tree(&e.0);
+        }
+        privacy::clear(
+            &ids,
+            &privacy::find(&privacy::installed(), &privacy::running()),
+            &policy,
+            &OsDisposer,
+            &audit,
+            dry_run,
+            &tidy_core::scan::CancelToken::new(),
+        )
+        .map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
 // ---- Scheduled scans -----------------------------------------------------------------
 
 #[derive(Serialize)]
@@ -1076,6 +1114,8 @@ pub fn run() {
             open_installed_apps,
             reveal_leftover,
             remove_leftover,
+            find_privacy,
+            clear_privacy,
             cleanup_summary,
             history,
             undo_change,

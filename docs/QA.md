@@ -74,6 +74,12 @@ Before testing, create on the test machine:
 - [ ] Searching a folder lists only large files older than the chosen age, with nothing ticked.
 - [ ] **Preview only** changes nothing. **Move to Trash** moves just the ticked files, and they can be restored.
 
+### Privacy
+
+- [ ] An open browser is shown as open and cannot be ticked. After closing it and pressing **Check again**, it can.
+- [ ] Clearing cookies signs you out of websites; passwords and bookmarks are still there.
+- [ ] The browser starts normally afterwards.
+
 ### Startup and history
 - [ ] Turning a startup entry off and on works, and is reflected by the operating system's own startup settings after a restart.
 - [ ] History lists the change, and undo restores it.

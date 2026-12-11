@@ -97,7 +97,7 @@
   <label class="row"><input type="checkbox" bind:checked={draft.email.enabled} /> Email me what each scheduled scan finds</label>
 
   {#if draft.email.enabled}
-    <p class="small muted">The email lists categories and sizes, never file names. It is sent through your own mail account. Gmail and many other providers need an "app password" here, not your normal one.</p>
+    <p class="small muted">The email lists what could be cleaned up and any problems found, naming programs but never files. It is sent through your own mail account. Gmail and many other providers need an "app password" here, not your normal one.</p>
     <div class="fields">
       <label>Mail server <input type="text" bind:value={draft.email.host} placeholder="smtp.gmail.com" autocomplete="off" spellcheck="false" /></label>
       <label>Encryption
@@ -113,6 +113,12 @@
       <label>Password <input type="password" bind:value={password} placeholder={hasPassword ? "Saved (type to replace)" : ""} autocomplete="new-password" /></label>
       <label>Send to <input type="email" bind:value={draft.email.to} placeholder="you@example.com" /></label>
       <label>Send from <input type="email" bind:value={draft.email.from} placeholder="Same as user name" /></label>
+      <label>Format
+        <select bind:value={draft.email.format}>
+          <option value="plain">Plain text</option>
+          <option value="html">HTML</option>
+        </select>
+      </label>
       <label>When to send
         <select bind:value={draft.email_min_bytes}>
           {#each SIZES as s}<option value={s.bytes}>{s.label}</option>{/each}
@@ -122,6 +128,7 @@
     {#if draft.email.encryption === "none"}
       <p class="small warn" role="alert">Without encryption, anyone on the network between you and the mail server can read your password and the report. Only use this for a server you trust on your own network.</p>
     {/if}
+    <p class="small muted">"When to send" is about space to free up. A problem, such as a broken shortcut, is always reported.</p>
     <p class="small muted">The password is kept in your system's keychain, not in a Tidy file.</p>
   {/if}
 
