@@ -68,6 +68,7 @@ Before testing, create on the test machine:
 
 ### Duplicates
 - [ ] The identical files are found; the last copy in a group cannot be ticked.
+- [ ] Identical files under a folder that holds a `.git` folder are not listed, unless you choose that folder or turn on **Search inside git project folders** in Advanced settings.
 - [ ] Removed copies are in the Trash or Recycle Bin and can be restored.
 
 ### Old files
@@ -79,6 +80,7 @@ Before testing, create on the test machine:
 - [ ] An open browser is shown as open and cannot be ticked. After closing it and pressing **Check again**, it can.
 - [ ] Clearing cookies signs you out of websites; passwords and bookmarks are still there.
 - [ ] The browser starts normally afterwards.
+- [ ] Windows: with Edge or Chrome running with no window (background mode), **Stop** appears for it. After confirming, it can be ticked. With a window open, **Stop** does not appear. The audit log records the stop.
 
 ### System cleanup (Windows and Linux)
 These really remove system files. Use a test machine or virtual machine you can afford to roll back.
@@ -89,10 +91,15 @@ These really remove system files. Use a test machine or virtual machine you can 
 - [ ] Linux: each task asks for a password and reports **Done**.
 - [ ] The audit log has an entry for the start and the result.
 
+### Broken shortcuts (Windows)
+- [ ] A broken shortcut in your own folders can be ticked and moved to the Recycle Bin, and restored.
+- [ ] A broken all-users shortcut cannot be ticked, and its **Show in folder** link opens File Explorer with it selected. Deleting it there asks Windows for administrator permission.
+
 ### Startup and history
 - [ ] Turning a startup entry off and on works, and is reflected by the operating system's own startup settings after a restart.
 - [ ] History lists the change, and undo restores it.
 - [ ] Windows: an entry pointing at a deleted program offers **Remove…**; one whose program exists does not. After removing, it is gone from Task Manager's startup list, and undo in History brings it back.
+- [ ] Windows: an entry whose command is empty or just `""` also offers **Remove…**, saying it starts nothing.
 
 ### General
 - [ ] Settings survive a restart. An excluded folder is never cleaned.
