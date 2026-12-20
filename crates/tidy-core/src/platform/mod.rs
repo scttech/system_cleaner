@@ -29,6 +29,9 @@ pub(crate) use os::compare_key;
 /// True if `path` is on a different filesystem than its parent (a mount point).
 /// Fails closed: returns true when it cannot tell.
 pub(crate) use os::crosses_mount;
+/// Total and free bytes of a drive. Only implemented on Windows; elsewhere it is `None`.
+#[cfg(target_os = "windows")]
+pub(crate) use os::drive_space;
 /// Sensitive directories relative to the user's home, protected with everything beneath.
 pub(crate) use os::home_protected_subdirs;
 /// True if the metadata describes a symlink, junction or other reparse point.
@@ -38,6 +41,10 @@ pub(crate) use os::is_lock_error;
 /// Roots of the fixed drives (`C:\`, `D:\`, ...). Only Windows has drive letters.
 #[cfg(target_os = "windows")]
 pub(crate) use os::local_drives;
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn drive_space(_: &std::path::Path) -> Option<(u64, u64)> {
+    None
+}
 /// Which processes own a visible window. Only Windows can say; elsewhere it is `None`.
 #[cfg(target_os = "windows")]
 pub(crate) use os::visible_window_pids;

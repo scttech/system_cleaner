@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { app, usage, loadUsagePlaces, measureUsage, openUsageFolder, reveal, revealLabel } from "./store.svelte";
+  import { app, usage, fail, loadUsagePlaces, measureUsage, openUsageFolder, reveal, revealLabel } from "./store.svelte";
   import { api, pickFolders } from "./api";
   import { humanBytes } from "./format";
   import { squarify } from "./treemap";
@@ -32,6 +32,20 @@
   function share(bytes: number): number {
     return view && view.bytes > 0 ? (bytes / view.bytes) * 100 : 0;
   }
+  async function openApps() {
+    try {
+      await api.openInstalledApps();
+    } catch (e) {
+      fail(e);
+    }
+  }
+  let copied = $state("");
+  async function copy(command: string) {
+    copied = await navigator.clipboard.writeText(command).then(
+      () => command,
+      () => "",
+    );
+  }
   async function choose() {
     const [folder] = await pickFolders(false);
     if (folder) await measureUsage(folder);
@@ -55,6 +69,49 @@
 <RunProgress />
 
 {#if view && !busy}
+  {#if usage.explanation && (usage.explanation.drive || usage.explanation.findings.length)}
+    {@const ex = usage.explanation}
+    <section class="card">
+      <h2 style="margin-top:0">What is using your space</h2>
+      {#if ex.drive}
+        <p>{humanBytes(ex.drive.used)} of {humanBytes(ex.drive.total)} is used, and {humanBytes(ex.drive.free)} is free. {humanBytes(ex.drive.unseen)} of the used space could not be seen (restore points and protected system folders).</p>
+      {/if}
+      <p class="small muted">Commands are for you to run in a terminal. Tidy does not run them, and what they remove does not go to the Recycle Bin.</p>
+      {#each ex.findings as f (f.id)}
+        <div style="margin:.7rem 0">
+          <strong>{humanBytes(f.bytes)} · {f.title}</strong>
+          <button class="link small" aria-label="{revealLabel()}: {f.title}" onclick={() => reveal(() => api.revealUsage(f.id))}>{revealLabel()}</button>
+          <div class="small">{f.advice}</div>
+          {#if f.link === "installed_apps"}
+            <button class="link small" onclick={openApps}>Open installed apps in Windows Settings</button>
+          {:else if f.link === "system_cleanup"}
+            {#if app.settings?.system_cleanup}
+              <button class="link small" onclick={() => (app.view = "system")}>Go to System cleanup</button>
+            {:else}
+              <button class="link small" onclick={() => (app.view = "settings")}>Turn on System cleanup in Settings, under Advanced</button>
+            {/if}
+          {/if}
+          <div class="small muted mono">{f.path}</div>
+          {#if f.parts.length}
+            <details class="small">
+              <summary>What's inside</summary>
+              <ul>
+                {#each f.parts as p (p.name)}<li>{humanBytes(p.bytes)} · <span class="mono">{p.name}</span></li>{/each}
+              </ul>
+            </details>
+          {/if}
+          {#each f.commands as c (c.run)}
+            <div class="small">
+              <code>{c.run}</code>
+              <button class="link small" aria-label="Copy command: {c.run}" onclick={() => copy(c.run)}>{copied === c.run ? "Copied" : "Copy"}</button>
+              <span class="muted">{c.does}</span>
+            </div>
+          {/each}
+        </div>
+      {/each}
+    </section>
+  {/if}
+
   <nav aria-label="Folder path" class="row crumbs">
     {#each view.crumbs as c, i}
       {#if i > 0}<span class="muted" aria-hidden="true">›</span>{/if}

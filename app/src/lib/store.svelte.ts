@@ -350,6 +350,7 @@ export const usage = $state({
   places: [] as string[],
   view: null as T.UsageView | null,
   largest: [] as T.LargeFile[],
+  explanation: null as T.Explanation | null,
 });
 
 export async function loadUsagePlaces() {
@@ -365,6 +366,7 @@ export async function measureUsage(root: string) {
   app.notice = "";
   usage.view = null;
   usage.largest = [];
+  usage.explanation = null;
   const fin = await track("usage", () => api.startUsage(root));
   if (!fin.ok) return fail(fin.error ?? "Measuring failed.");
   if (fin.cancelled) {
@@ -373,6 +375,7 @@ export async function measureUsage(root: string) {
   }
   usage.view = await api.usageView(0);
   usage.largest = await api.usageLargest();
+  usage.explanation = await api.usageExplain().catch(() => null);
 }
 
 export async function openUsageFolder(id: number) {

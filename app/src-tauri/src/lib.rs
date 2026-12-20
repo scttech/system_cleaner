@@ -671,6 +671,13 @@ fn usage_view(s: State<'_, Shared>, id: usize) -> Option<usage::View> {
     s.usage.lock().unwrap().as_ref()?.view(id)
 }
 
+/// Plain-language notes on the big things in the last measurement.
+#[tauri::command]
+fn usage_explain(s: State<'_, Shared>) -> Option<usage::Explanation> {
+    let me = std::env::var("USERNAME").unwrap_or_default();
+    Some(s.usage.lock().unwrap().as_ref()?.explain(&me))
+}
+
 #[tauri::command]
 fn usage_largest(s: State<'_, Shared>) -> Vec<usage::LargeFile> {
     let limit = s.settings().load().advanced.largest_files;
@@ -1197,6 +1204,7 @@ pub fn run() {
             start_usage,
             usage_view,
             usage_largest,
+            usage_explain,
             preview_dupe,
             reveal_dupe,
             reveal_usage,

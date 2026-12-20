@@ -153,6 +153,10 @@ Not itself. On Windows, the **Startup** screen shows which installed program eac
 
 The same screen warns you if a program is installed in more than one version, which often means an old one was left behind. Things that are meant to sit side by side, such as Python, Java and Microsoft runtimes, are not flagged.
 
+## My disk is full. What is using it?
+
+Open **Disk space** and measure your drive (for example `C:\\`), or run `tidy usage C:\\`. Under **What is using your space**, Tidy names the big items in plain words and says what can safely be done about each. It lists what is inside each one and, for some (Docker, npm, pip, Playwright, the hibernation file), commands you can copy and run yourself; Tidy never runs them. For Docker they include the steps to shrink its disk file, which does not get smaller by itself. It also shows how much of the used space it could not see, such as restore points and protected system folders. This only reads; it never needs administrator rights and never deletes anything.
+
 ## Can it clean up system files?
 
 Yes, on Windows and Linux, if you turn it on: **Settings**, **Advanced settings**, **Show cleanups that need administrator rights**. A **System cleanup** screen appears.

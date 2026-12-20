@@ -53,6 +53,7 @@ export const api = {
   startUsage: (root: string) => invoke<string>("start_usage", { root }),
   usageView: (id: number) => invoke<T.UsageView | null>("usage_view", { id }),
   usageLargest: () => invoke<T.LargeFile[]>("usage_largest"),
+  usageExplain: () => invoke<T.Explanation | null>("usage_explain"),
   findShortcuts: () => invoke<T.ShortcutReport>("find_shortcuts"),
   backgroundBrowsers: () => invoke<string[]>("background_browsers"),
   stopBrowser: (browser: string) => invoke<number>("stop_browser", { browser }),

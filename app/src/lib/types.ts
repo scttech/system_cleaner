@@ -289,6 +289,10 @@ export interface UsageEntry {
   bytes: number;
   files: number;
 }
+export interface Explanation {
+  drive: { total: number; free: number; used: number; unseen: number } | null;
+  findings: { id: number; path: string; bytes: number; title: string; advice: string; link: "system_cleanup" | "installed_apps" | null; commands: { run: string; does: string }[]; parts: { name: string; bytes: number }[] }[];
+}
 export interface UsageView {
   id: number;
   path: string;

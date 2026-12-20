@@ -19,6 +19,9 @@ use serde::Serialize;
 use crate::platform;
 use crate::scan::{CancelToken, Progress, ProgressSink};
 
+mod explain;
+pub use explain::{Command, Drive, Explanation, Finding, Link, Part};
+
 pub const FILES_PER_FOLDER: usize = 50;
 
 #[derive(Debug, thiserror::Error)]

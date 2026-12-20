@@ -40,6 +40,7 @@ You can check a download against `SHA256SUMS.txt`.
 - On the Privacy screen, a Chrome, Edge or Brave that is running with no window (so its files stay locked) can be stopped with one click, without losing any open tabs (Windows).
 - History with undo for startup and registry changes, and an audit log of every action.
 - The duplicate finder skips git project folders (anything holding a `.git` folder), where build output holds copies on purpose; a setting turns this off.
+- The Disk space screen explains what is using your space in plain words, with a breakdown of each item and commands to copy, and shows how much of a drive could not be seen (Windows).
 - Option to keep Tidy's records on another drive.
 - Advanced settings for the duplicate finder, default selections and moving caches to the Trash, with Restore defaults.
 - Read-only reports on memory use, stale registry entries and broken shortcuts.

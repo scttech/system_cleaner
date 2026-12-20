@@ -187,6 +187,25 @@ pub(crate) fn visible_window_pids() -> Option<std::collections::HashSet<u32>> {
     (ok != 0).then(|| pids.into_iter().collect())
 }
 
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetDiskFreeSpaceExW(
+        directory: *const u16,
+        free_to_caller: *mut u64,
+        total: *mut u64,
+        total_free: *mut u64,
+    ) -> i32;
+}
+
+/// Size and free space of the drive holding `root`, in bytes. Read-only.
+pub(crate) fn drive_space(root: &Path) -> Option<(u64, u64)> {
+    let wide: Vec<u16> = root.as_os_str().encode_wide().chain([0]).collect();
+    let (mut caller, mut total, mut free) = (0u64, 0u64, 0u64);
+    // SAFETY: `wide` is NUL-terminated and the three outputs are valid for the call.
+    let ok = unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut caller, &mut total, &mut free) };
+    (ok != 0).then_some((total, free))
+}
+
 const DRIVE_FIXED: u32 = 3;
 
 /// Roots of the fixed drives. Network, removable and optical drives are left out.
